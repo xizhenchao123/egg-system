@@ -1308,10 +1308,12 @@ window.__TRAE_PUSH_INLINE__={
 </script>
 </head>
 <body data-tab="market">
+<!-- n132: 顶栏新增「系统总览」入口——链接同目录 overview.html（系统全景总览页：架构图/自动管线/核心模块/数据资产/修复记录/部署速查），新标签页打开，不改动任何数据链路与功能ID -->
 
 <header>
   <div class="hrow">
     <div class="logo">🥚 鸡蛋半量化研判系统<small>傅海棠供需 + 势位态 + 威科夫鹰眼</small></div>
+    <a id="ovLink" href="overview.html" target="_blank" rel="noopener" title="系统全景总览：架构图 / 自动管线 / 核心模块 / 数据资产 / 修复记录 / 部署速查" style="font-size:11px;color:var(--gold);border:1px solid rgba(240,185,11,.35);background:rgba(240,185,11,.07);border-radius:99px;padding:2px 9px;white-space:nowrap;text-decoration:none">🗺 系统总览 ↗</a>
     <select id="contractSel" title="n88 合约下拉：自动枚举挂牌合约（★=当前主力，按到期月排序）；「自动跟随主力」= 每次打开落在当前主力，点选具体合约即手动模式并记住选择"></select>
     <input id="contract" value="JD2701" maxlength="8" title="k3-6 合约切换：输入代码（如 JD2605 / JD0）后回车，自动重载全部数据；历史日期切换为预留功能">
     <span id="modebadge" class="badge close">收盘复盘模式</span>
