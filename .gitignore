@@ -1,0 +1,14 @@
+# 令牌与本地凭证（严禁入库）
+.tdx_token.json
+.ghtoken
+
+# 自动化管线运行时中间产物
+spot18_data.json
+spot18_online.json
+wr_online.json
+spot_patrol_log.jsonl
+node_modules/
+*.log
+
+# 个人数据备份（含交易日志/策略台账/案例库）——仅供本地离线恢复，切勿推到公开仓库
+data/jd_backup.json

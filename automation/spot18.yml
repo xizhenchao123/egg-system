@@ -1,0 +1,98 @@
+name: spot18-daily
+# 鸡蛋期货现货全链云端每日更新（spot18 + wr 一体化）
+# n127m: ① cron 加密为九时段（北京 17:35~21:50，防 GitHub schedule 跳过/漂移——12-12 三时段全未触发教训）
+#        ② Summary 步骤显式判定 A/B 实际结局，失败→workflow conclusion=failure（不再被 continue-on-error 吞成假绿）
+# n127q: Summary 重写为单引号简化语法（旧版嵌套引号致 bash EOF 语法错）
+# n130: 实测漂移未根治——12-13 九个时段 cron 全部被 GitHub 推迟 14~16 小时（01:18~03:48Z 才陆续执行，「当晚更新」变成次日上午）
+#       改为每 2 小时一次全天候兜底（UTC 00:40 起每 2 小时 = 北京 08:40/10:40/…/06:40），频率换时效；
+#       管线幂等（PARSE_NO_CHANGE / WR_NO_DATA / WR_NO_CHANGE 均不推送），多跑=多检查，绝不强行推无新数据
+on:
+  schedule:
+    - cron: '40 */2 * * *'
+  workflow_dispatch: {}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      # n131: 仓库/Pages 地址去硬编码——fork 或换仓库后自动适配当前仓库，无需改本文件
+      - name: Resolve repo & Pages base
+        run: |
+          REPO="${{ github.repository }}"
+          OWNER="${REPO%%/*}"; NAME="${REPO##*/}"
+          if [ "$NAME" = "$OWNER.github.io" ]; then PAGES="https://$OWNER.github.io"; else PAGES="https://$OWNER.github.io/$NAME"; fi
+          echo "GH_REPO=$REPO" >> "$GITHUB_ENV"
+          echo "PAGES_BASE=$PAGES" >> "$GITHUB_ENV"
+          echo "resolved repo=$REPO pages=$PAGES"
+
+      - name: Restore TDX token from secrets
+        env:
+          TDX_SECRET: ${{ secrets.TDXTOKEN_JSON }}
+        run: |
+          printf '%s' "$TDX_SECRET" > .tdx_token.json
+          node -e "JSON.parse(require('fs').readFileSync('.tdx_token.json','utf8')); console.log('TOKEN_JSON_VALID')"
+
+      - name: Seed baselines (防重复推送)
+        run: |
+          curl -fsSL "$PAGES_BASE/spot18.json?v=$RANDOM$RANDOM" -o spot18_data.json || echo '{"date":"1900-01-01","avg":0}' > spot18_data.json
+          curl -fsSL "$PAGES_BASE/wrsnap.json?v=$RANDOM$RANDOM"   -o wrsnap.json        || echo '{"date":"1900-01-01","total":0}' > wrsnap.json
+          echo "BASELINE spot18=$(head -c 80 spot18_data.json)"
+          echo "BASELINE wrsnap=$(head -c 80 wrsnap.json)"
+
+      - name: Pipeline A — spot18_oauth_fetch
+        id: pipeA
+        env:
+          SPOT18_WORK: ${{ github.workspace }}
+          GITHUB_TOKEN: ${{ secrets.GHTOKEN }}
+        run: node spot18_oauth_fetch.js --headless
+        continue-on-error: true
+
+      - name: Pipeline B — wr_daily_fetch
+        id: pipeB
+        env:
+          SPOT18_WORK: ${{ github.workspace }}
+          GITHUB_TOKEN: ${{ secrets.GHTOKEN }}
+        run: node wr_daily_fetch.js
+        continue-on-error: true
+
+      - name: Write back rotated token
+        id: writeback
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GHTOKEN }}
+        run: |
+          python3 -m pip install --quiet pynacl
+          python3 - <<'PY'
+          import os, json, base64, urllib.request
+          from nacl import encoding, public
+          t = os.environ['GH_TOKEN']
+          repo = os.environ.get('GH_REPO') or os.environ['GITHUB_REPOSITORY']   # n131: 当前仓库自适应
+          new = open('.tdx_token.json', 'rb').read()
+          if not new.strip(): raise SystemExit(0)
+          req = urllib.request.Request(f'https://api.github.com/repos/{repo}/actions/secrets/public-key',
+              headers={'Authorization': 'Bearer ' + t, 'Accept': 'application/vnd.github+json'})
+          pk = json.load(urllib.request.urlopen(req))
+          sealed = public.SealedBox(public.PublicKey(pk['key'].encode('utf-8'), encoding.Base64Encoder())).encrypt(new)
+          body = json.dumps({'encrypted_value': base64.b64encode(sealed).decode('utf-8'), 'key_id': pk['key_id']}).encode('utf-8')
+          req = urllib.request.Request(f'https://api.github.com/repos/{repo}/actions/secrets/TDXTOKEN_JSON',
+              data=body, headers={'Authorization': 'Bearer ' + t, 'Accept': 'application/vnd.github+json',
+              'Content-Type': 'application/json'}, method='PUT')
+          urllib.request.urlopen(req)
+          print('SECRET_WRITEBACK OK')
+          PY
+        continue-on-error: true
+
+      - name: Summary — 显式判定真实结局（防假绿）
+        if: always()
+        run: |
+          echo '===== PIPELINE SUMMARY ====='
+          echo "PipelineA spot18 outcome: ${{ steps.pipeA.outcome }}"
+          echo "PipelineB wr outcome: ${{ steps.pipeB.outcome }}"
+          test '${{ steps.pipeA.outcome }}' = 'failure' && exit 1
+          test '${{ steps.pipeB.outcome }}' = 'failure' && exit 1
+          echo '===== END ====='
