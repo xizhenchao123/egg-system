@@ -1,0 +1,1165 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>系统全景总览 · 鸡蛋半量化研判系统</title>
+<meta name="description" content="一页看懂鸡蛋半量化研判系统：数据从哪来、页面怎么消费、每日自动化、云端备份、修复记录与部署速查。">
+<style>
+:root{
+  --bg:#0b0e14;--card:#111621;--card2:#0e131d;--line:#1c2333;--line2:#28324b;
+  --txt:#cfd8e6;--dim:#8391a8;--faint:#5a6b85;
+  --up:#ef5350;--dn:#26a69a;--warn:#e6a23c;--ok:#3fb984;--risk:#e6483d;
+  --gold:#f0b90b;--blue:#4f9cf9;--purple:#b07af5;
+  --r:14px;--mono:ui-monospace,"Cascadia Code",Consolas,"SF Mono",Menlo,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--txt);font:14px/1.68 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+a{color:var(--blue);text-decoration:none}
+a:hover{text-decoration:underline}
+button{font-family:inherit}
+::selection{background:rgba(240,185,11,.28)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 24px}
+.mono{font-family:var(--mono)}
+.gold{color:var(--gold)} .ok{color:var(--ok)} .warn{color:var(--warn)} .blue{color:var(--blue)} .purple{color:var(--purple)} .up{color:var(--up)} .dn{color:var(--dn)}
+
+/* ---------- 顶部导航 ---------- */
+.nav{position:fixed;top:0;left:0;right:0;z-index:60;background:rgba(11,14,20,.84);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid rgba(28,35,51,.9)}
+.nav-in{max-width:1180px;margin:0 auto;padding:0 24px;height:58px;display:flex;align-items:center;gap:14px}
+.brand{display:flex;align-items:center;gap:9px;font-weight:700;font-size:14.5px;color:var(--txt);white-space:nowrap;letter-spacing:.2px}
+.brand:hover{text-decoration:none;color:#fff}
+.brand .logo{width:28px;height:28px;border-radius:8px;background:linear-gradient(145deg,rgba(240,185,11,.22),rgba(240,185,11,.04));border:1px solid rgba(240,185,11,.4);display:flex;align-items:center;justify-content:center;font-size:15px;box-shadow:0 0 18px rgba(240,185,11,.16)}
+.brand small{color:var(--faint);font-weight:500;font-size:11.5px;margin-left:2px}
+.nav-links{display:flex;gap:2px;margin-left:auto;overflow-x:auto;scrollbar-width:none}
+.nav-links::-webkit-scrollbar{display:none}
+.nav-links a{color:var(--dim);font-size:13px;padding:6px 11px;border-radius:8px;white-space:nowrap;transition:color .15s,background .15s}
+.nav-links a:hover{color:var(--txt);background:rgba(255,255,255,.04);text-decoration:none}
+.nav-links a.active{color:var(--gold);background:rgba(240,185,11,.09)}
+.nav-cta{flex:none;display:inline-flex;align-items:center;gap:5px;padding:7px 14px;border-radius:99px;background:linear-gradient(135deg,#f0b90b,#e09a06);color:#1a1300;font-weight:700;font-size:12.5px;white-space:nowrap;box-shadow:0 2px 14px rgba(240,185,11,.25);transition:transform .15s,box-shadow .15s}
+.nav-cta:hover{text-decoration:none;transform:translateY(-1px);box-shadow:0 4px 20px rgba(240,185,11,.35)}
+
+/* ---------- 首屏 ---------- */
+.hero{position:relative;padding:120px 0 40px;overflow:hidden}
+.hero::before{content:"";position:absolute;inset:0;pointer-events:none;background:
+  radial-gradient(640px 340px at 10% -4%,rgba(240,185,11,.14),transparent 64%),
+  radial-gradient(760px 400px at 92% 6%,rgba(79,156,249,.15),transparent 66%),
+  radial-gradient(560px 320px at 55% 108%,rgba(176,122,245,.09),transparent 70%)}
+.hero::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:.55;background-image:linear-gradient(rgba(255,255,255,.028) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.028) 1px,transparent 1px);background-size:44px 44px;-webkit-mask-image:radial-gradient(ellipse at 50% 18%,#000 25%,transparent 74%);mask-image:radial-gradient(ellipse at 50% 18%,#000 25%,transparent 74%)}
+.hero-grid{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,1.18fr) minmax(0,.82fr);gap:40px;align-items:center}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:11.5px;letter-spacing:.16em;color:var(--gold);font-weight:600;text-transform:uppercase;padding:5px 11px;border:1px solid rgba(240,185,11,.28);border-radius:99px;background:rgba(240,185,11,.06)}
+.eyebrow i{width:6px;height:6px;border-radius:50%;background:var(--gold);box-shadow:0 0 10px var(--gold);animation:pulse 2.2s infinite}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.8)}}
+.hero h1{font-size:clamp(30px,4.6vw,50px);line-height:1.14;font-weight:800;letter-spacing:-.01em;margin:18px 0 0;color:#eef3fa}
+.hero h1 .grad{display:block;background:linear-gradient(100deg,#f0b90b 5%,#ffd95a 38%,#7db6ff 78%,#b07af5 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p.lead{margin-top:16px;color:var(--dim);font-size:15px;max-width:600px}
+.hero p.lead b{color:var(--txt);font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:20px}
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:4px 10px;border-radius:99px;background:rgba(14,19,29,.8);border:1px solid var(--line);color:var(--dim);white-space:nowrap}
+.chip b{color:var(--txt);font-weight:600}
+.chip.gold{border-color:rgba(240,185,11,.32);color:var(--gold);background:rgba(240,185,11,.07)}
+.chip.ok{border-color:rgba(63,185,132,.32);color:var(--ok);background:rgba(63,185,132,.07)}
+.hero-cta{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:10px 18px;border-radius:10px;font-weight:700;font-size:13.5px;transition:transform .15s,box-shadow .15s,background .15s;cursor:pointer;border:1px solid transparent}
+.btn:hover{text-decoration:none;transform:translateY(-1px)}
+.btn-primary{background:linear-gradient(135deg,#f0b90b,#e09a06);color:#1a1300;box-shadow:0 6px 22px rgba(240,185,11,.22)}
+.btn-primary:hover{box-shadow:0 8px 28px rgba(240,185,11,.34)}
+.btn-ghost{background:rgba(17,22,33,.85);border-color:var(--line2);color:var(--txt)}
+.btn-ghost:hover{border-color:rgba(240,185,11,.4);color:var(--gold)}
+
+.snap{position:relative;border:1px solid var(--line);border-radius:18px;background:linear-gradient(180deg,rgba(17,22,33,.92),rgba(14,19,29,.92));box-shadow:0 24px 60px rgba(0,0,0,.45);padding:18px;overflow:hidden}
+.snap::before{content:"";position:absolute;inset:0;border-radius:18px;padding:1px;background:linear-gradient(140deg,rgba(240,185,11,.4),transparent 34%,transparent 66%,rgba(79,156,249,.35));-webkit-mask:linear-gradient(#000,#000) content-box,linear-gradient(#000,#000);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+.snap-head{display:flex;align-items:center;justify-content:space-between;padding:2px 4px 12px;border-bottom:1px dashed var(--line)}
+.snap-head .t{font-size:12px;letter-spacing:.12em;color:var(--dim);font-weight:600}
+.snap-head .live{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--ok)}
+.snap-head .live i{width:6px;height:6px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.snap-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.stat{background:rgba(11,14,20,.55);border:1px solid var(--line);border-radius:12px;padding:12px 13px}
+.stat .k{font-size:11.5px;color:var(--dim);display:flex;align-items:center;gap:5px}
+.stat .v{font-family:var(--mono);font-size:24px;font-weight:700;line-height:1.25;margin-top:4px;color:#eef3fa;letter-spacing:-.02em}
+.stat .v small{font-size:11.5px;color:var(--dim);font-weight:500;margin-left:3px;letter-spacing:0}
+.stat .s{font-size:11px;color:var(--faint);margin-top:3px}
+.snap-foot{margin-top:12px;padding:9px 11px;border-radius:10px;background:rgba(79,156,249,.06);border:1px solid rgba(79,156,249,.18);font-size:11.5px;color:var(--dim);display:flex;gap:8px;align-items:flex-start;line-height:1.55}
+.snap-foot code{font-family:var(--mono);color:var(--blue);font-size:11px;word-break:break-all}
+
+/* ---------- 通用区块 ---------- */
+section.sec{padding:34px 0 10px;scroll-margin-top:74px}
+.sec-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+.sec-title{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.sec-no{font-family:var(--mono);font-size:12px;color:var(--gold);font-weight:700;letter-spacing:.08em;padding:2px 8px;border:1px solid rgba(240,185,11,.3);border-radius:6px;background:rgba(240,185,11,.06)}
+.sec-title h2{font-size:clamp(19px,2.3vw,24px);font-weight:800;color:#eef3fa;letter-spacing:-.01em}
+.sec-desc{color:var(--dim);font-size:13px;margin-top:6px;max-width:760px}
+.sec-head .aside{font-size:12px;color:var(--faint)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.card-pad{padding:18px 20px}
+.card-h{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.card-h h3{font-size:15px;font-weight:700;color:#eef3fa;display:flex;align-items:center;gap:8px}
+.card-h h3 .ic{font-size:15px}
+.card-h .sub{font-size:11.5px;color:var(--faint)}
+.card-h .sub code{font-family:var(--mono);color:var(--dim);font-size:11px}
+.tag{display:inline-flex;align-items:center;font-size:11px;padding:2px 8px;border-radius:99px;background:rgba(255,255,255,.04);border:1px solid var(--line);color:var(--dim);white-space:nowrap}
+.tag.gold{color:var(--gold);border-color:rgba(240,185,11,.3);background:rgba(240,185,11,.07)}
+.tag.blue{color:var(--blue);border-color:rgba(79,156,249,.3);background:rgba(79,156,249,.07)}
+.tag.ok{color:var(--ok);border-color:rgba(63,185,132,.3);background:rgba(63,185,132,.07)}
+.tag.purple{color:var(--purple);border-color:rgba(176,122,245,.3);background:rgba(176,122,245,.07)}
+.tag.warn{color:var(--warn);border-color:rgba(230,162,60,.3);background:rgba(230,162,60,.07)}
+</style>
+<style>
+/* ---------- 01 架构总览 ---------- */
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:11.5px;color:var(--dim);align-items:center}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:9px;height:9px;border-radius:3px;display:inline-block}
+.arch{padding:20px 20px 8px;position:relative;overflow:hidden}
+.arch::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(700px 240px at 8% 0%,rgba(240,185,11,.05),transparent 70%),radial-gradient(700px 240px at 95% 100%,rgba(63,185,132,.05),transparent 70%)}
+.zone{position:relative;border:1px solid var(--line);border-radius:13px;background:rgba(14,19,29,.72);padding:13px 14px 14px}
+.zone[data-c="gold"]{border-left:3px solid var(--gold)}
+.zone[data-c="purple"]{border-left:3px solid var(--purple)}
+.zone[data-c="blue"]{border-left:3px solid var(--blue)}
+.zone[data-c="ok"]{border-left:3px solid var(--ok)}
+.zone[data-c="dim"]{border-left:3px solid var(--faint)}
+.zone-head{display:flex;align-items:center;gap:9px;margin-bottom:10px;flex-wrap:wrap}
+.zone-no{font-family:var(--mono);font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:5px;background:rgba(255,255,255,.05);border:1px solid var(--line);color:var(--dim)}
+.zone[data-c="gold"] .zone-no{color:var(--gold);border-color:rgba(240,185,11,.3)}
+.zone[data-c="purple"] .zone-no{color:var(--purple);border-color:rgba(176,122,245,.3)}
+.zone[data-c="blue"] .zone-no{color:var(--blue);border-color:rgba(79,156,249,.3)}
+.zone[data-c="ok"] .zone-no{color:var(--ok);border-color:rgba(63,185,132,.3)}
+.zone-head h3{font-size:13.5px;font-weight:700;color:#eef3fa;letter-spacing:.01em}
+.zone-head .sub{font-size:11.5px;color:var(--faint);margin-left:auto}
+.nodes{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:9px}
+.node{display:flex;gap:10px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;transition:border-color .18s,transform .18s,box-shadow .18s}
+.node:hover{border-color:var(--line2);transform:translateY(-1px);box-shadow:0 6px 18px rgba(0,0,0,.28)}
+.node .ic{flex:none;width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:15px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
+.node[data-c="gold"] .ic{background:rgba(240,185,11,.09);border-color:rgba(240,185,11,.25)}
+.node[data-c="blue"] .ic{background:rgba(79,156,249,.09);border-color:rgba(79,156,249,.25)}
+.node[data-c="purple"] .ic{background:rgba(176,122,245,.09);border-color:rgba(176,122,245,.25)}
+.node[data-c="ok"] .ic{background:rgba(63,185,132,.09);border-color:rgba(63,185,132,.25)}
+.node[data-c="warn"] .ic{background:rgba(230,162,60,.09);border-color:rgba(230,162,60,.25)}
+.node b{display:block;font-size:12.8px;color:#e8eef7;font-weight:650;line-height:1.4}
+.node small{display:block;font-size:11.5px;color:var(--dim);line-height:1.55;margin-top:2px}
+.node small code{font-family:var(--mono);font-size:10.8px;color:#a9b8cf}
+.node .flowtag{display:inline-block;margin-top:5px;font-size:10.5px;padding:1px 7px;border-radius:99px}
+.node .flowtag.blue{color:var(--blue);background:rgba(79,156,249,.09);border:1px solid rgba(79,156,249,.24)}
+.node .flowtag.purple{color:var(--purple);background:rgba(176,122,245,.09);border:1px solid rgba(176,122,245,.24)}
+.conn{position:relative;display:flex;align-items:center;justify-content:center;height:38px}
+.conn::before{content:"";position:absolute;top:0;bottom:8px;left:50%;width:2px;background:linear-gradient(180deg,var(--line2),rgba(40,50,75,.25))}
+.conn::after{content:"";position:absolute;bottom:2px;left:50%;transform:translateX(-50%) rotate(45deg);width:8px;height:8px;border-right:2px solid var(--line2);border-bottom:2px solid var(--line2)}
+.conn .lab{position:relative;z-index:1;font-size:11px;color:var(--dim);background:var(--card);border:1px solid var(--line);border-radius:99px;padding:3px 11px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.conn .lab b{font-weight:600}
+.conn.two::after{display:none}
+.conn.two .lab{border-color:rgba(63,185,132,.28);color:#9fdcc4}
+.conn[data-c="gold"] .lab b{color:var(--gold)}
+.conn[data-c="purple"] .lab b{color:var(--purple)}
+.conn[data-c="blue"] .lab b{color:var(--blue)}
+.conn[data-c="ok"] .lab b{color:var(--ok)}
+.arch .node .flowtag.ok{color:var(--ok);background:rgba(63,185,132,.09);border:1px solid rgba(63,185,132,.24)}
+.arch-foot{display:flex;flex-wrap:wrap;gap:8px 16px;padding:10px 4px 12px;font-size:11.5px;color:var(--faint);position:relative;z-index:1}
+.arch-foot b{color:var(--dim);font-weight:600}
+
+/* ---------- 02 自动管线 ---------- */
+.pipe-grid{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,.88fr);gap:14px;align-items:start}
+.stack{display:grid;gap:14px}
+.steps{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0 8px}
+.step{display:inline-flex;align-items:center;gap:5px;font-family:var(--mono);font-size:11px;padding:4px 9px;border-radius:7px;background:rgba(11,14,20,.65);border:1px solid var(--line);color:#b7c4d8;white-space:nowrap}
+.step b{font-weight:600;color:#eef3fa}
+.step.gold{border-color:rgba(240,185,11,.3);color:var(--gold)}
+.step.blue{border-color:rgba(79,156,249,.28);color:#9cc6ff}
+.step.ok{border-color:rgba(63,185,132,.28);color:#8fd9bd}
+.step.purple{border-color:rgba(176,122,245,.28);color:#cba8fa}
+.arrow{color:var(--faint);font-size:12px;user-select:none}
+.notes{display:grid;gap:5px;margin-top:8px}
+.notes li{list-style:none;position:relative;padding-left:14px;font-size:12.3px;color:var(--dim);line-height:1.62}
+.notes li::before{content:"";position:absolute;left:2px;top:8px;width:5px;height:5px;border-radius:50%;background:var(--faint)}
+.notes li b{color:var(--txt);font-weight:600}
+.notes li code{font-family:var(--mono);font-size:11px;color:#a9b8cf;background:rgba(255,255,255,.04);padding:0 4px;border-radius:4px}
+.pipe-card .card-h{padding-bottom:2px}
+.pipe-dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:2px}
+
+/* 节拍表 */
+.beat{margin-top:6px}
+.beat-axis{display:flex;justify-content:space-between;font-family:var(--mono);font-size:10px;color:var(--faint);padding:4px 0 0 86px}
+.beat-lanes{display:grid;gap:10px;margin-top:6px}
+.lane{display:grid;grid-template-columns:80px minmax(0,1fr);gap:8px;align-items:center}
+.lane .name{font-size:11.5px;color:var(--dim);line-height:1.3}
+.lane .name b{display:block;color:var(--txt);font-weight:600;font-size:12px}
+.lane .track{position:relative;height:34px;border-radius:8px;background:linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px),rgba(11,14,20,.5);background-size:calc(100%/6) 100%;border:1px solid var(--line)}
+.mark{position:absolute;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;cursor:default;transition:transform .15s}
+.mark:hover{transform:scale(1.6)}
+.mark.g{background:var(--purple);box-shadow:0 0 0 2px rgba(176,122,245,.22)}
+.mark.s{background:var(--gold);box-shadow:0 0 0 2px rgba(240,185,11,.22)}
+.mark.wide{width:7px;height:7px}
+.lane-band{position:absolute;top:5px;bottom:5px;border-radius:6px;background:rgba(176,122,245,.12);border:1px solid rgba(176,122,245,.3);pointer-events:none}
+.beat-legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:11px;color:var(--faint);margin-top:10px}
+.beat-legend span{display:inline-flex;align-items:center;gap:5px}
+.beat-legend i{width:7px;height:7px;border-radius:50%;display:inline-block}
+.rhythm{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.rhythm .chip{font-size:11px;padding:3px 9px}
+
+/* ---------- 03 核心模块 ---------- */
+.mods{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px}
+.mod{grid-column:span 2;display:flex;flex-direction:column;padding:16px 17px 15px;position:relative;overflow:hidden;transition:border-color .18s,transform .18s}
+.mod:hover{border-color:var(--line2);transform:translateY(-2px)}
+.mod.wide{grid-column:span 3}
+.mod::after{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:linear-gradient(90deg,var(--mc,var(--gold)),transparent 75%);opacity:.7}
+.mod-head{display:flex;align-items:center;gap:9px;margin-bottom:10px}
+.mod-tab{font-family:var(--mono);font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:6px;background:rgba(255,255,255,.045);border:1px solid var(--line);color:var(--mc,var(--gold));letter-spacing:.04em}
+.mod-head h3{font-size:15.5px;font-weight:750;color:#eef3fa;letter-spacing:.02em}
+.mod-head .en{font-size:10.5px;color:var(--faint);font-family:var(--mono);margin-left:auto;letter-spacing:.06em}
+.mod ul{display:grid;gap:6px}
+.mod li{list-style:none;position:relative;padding-left:13px;font-size:12.5px;color:var(--dim);line-height:1.55}
+.mod li::before{content:"";position:absolute;left:1px;top:8px;width:5px;height:5px;border-radius:50%;background:var(--mc,var(--gold));opacity:.75}
+.mod li b{color:#e3eaf5;font-weight:600}
+.mod li code{font-family:var(--mono);font-size:11px;color:#a9b8cf}
+.mod-foot{margin-top:auto;padding-top:11px;display:flex;flex-wrap:wrap;gap:5px}
+.mod-foot .tag{font-size:10.5px;padding:1px 7px}
+</style>
+<style>
+/* ---------- 04 数据资产 ---------- */
+.data-grid{display:grid;grid-template-columns:minmax(0,1.42fr) minmax(0,1fr);gap:14px;align-items:start}
+.data-grid + .data-grid{margin-top:14px}
+.data-grid.eq{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.legend-inline{display:flex;flex-wrap:wrap;gap:10px;font-size:11px;color:var(--faint);align-items:center;margin-bottom:10px}
+.legend-inline span{display:inline-flex;align-items:center;gap:5px}
+.legend-inline i{width:8px;height:8px;border-radius:2px;display:inline-block}
+.legend-inline .dash{width:12px;height:0;border-top:2px dashed var(--gold);border-radius:0}
+/* 18 地区条形图 */
+.regions{position:relative;display:grid;grid-template-columns:46px minmax(0,1fr) 46px;column-gap:8px;row-gap:4px;align-items:center;padding:20px 0 2px}
+.reg-row{display:contents}
+.reg-row .rn{font-size:11.5px;line-height:1;color:var(--dim);text-align:right;white-space:nowrap;overflow:hidden}
+.reg-row .rt{position:relative;height:10px;border-radius:3px;background:rgba(255,255,255,.028);transition:background .15s}
+.reg-row:hover .rt{background:rgba(255,255,255,.065)}
+.reg-row .bar{position:absolute;left:0;top:0;bottom:0;border-radius:3px;width:0;transition:width .7s cubic-bezier(.2,.7,.2,1);min-width:2px}
+.reg-row .bar.low{background:linear-gradient(90deg,rgba(38,166,154,.5),rgba(38,166,154,.95))}
+.reg-row .bar.high{background:linear-gradient(90deg,rgba(239,83,80,.5),rgba(239,83,80,.95))}
+.reg-row .bar.eq{background:linear-gradient(90deg,rgba(240,185,11,.5),rgba(240,185,11,.9))}
+.reg-row .rv{font-family:var(--mono);font-size:11px;line-height:1;color:#c6d2e4;text-align:left}
+.reg-row.hi .rn,.reg-row.hi .rv{color:#fff;font-weight:700}
+.reg-overlay{position:absolute;left:54px;right:54px;top:20px;bottom:2px;height:auto;pointer-events:none;z-index:3}
+.avline{position:absolute;top:0;bottom:0;width:0;border-left:2px dashed rgba(240,185,11,.75)}
+.avline .avlab{position:absolute;top:-17px;left:0;transform:translateX(-50%);font-family:var(--mono);font-size:10px;color:var(--gold);background:var(--card);padding:0 5px;border-radius:4px;white-space:nowrap}
+.reg-axis{display:grid;grid-template-columns:46px minmax(0,1fr) 46px;gap:8px;margin-top:9px;padding-top:6px;border-top:1px dashed var(--line)}
+.reg-axis .ticks{display:flex;justify-content:space-between;font-family:var(--mono);font-size:10px;color:var(--faint)}
+.data-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.data-chips .chip{font-size:11px;padding:2px 9px}
+/* 历史走势 */
+.spark-wrap{position:relative;margin-top:4px}
+.spark-wrap svg{display:block;width:100%;height:auto}
+.spark-legend{display:flex;justify-content:space-between;font-family:var(--mono);font-size:10px;color:var(--faint);margin-top:2px}
+.years{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:12px}
+.yr{background:rgba(11,14,20,.55);border:1px solid var(--line);border-radius:9px;padding:7px 6px;text-align:center}
+.yr .y{font-family:var(--mono);font-size:10.5px;color:var(--faint)}
+.yr .a{font-family:var(--mono);font-size:14px;font-weight:700;color:#eef3fa;line-height:1.35}
+.yr .r{font-family:var(--mono);font-size:9.5px;color:var(--faint);white-space:nowrap}
+/* 仓单 */
+.wr-chart{position:relative;margin-top:8px;height:170px;display:flex;align-items:flex-end;gap:5px;padding:18px 2px 0;border-bottom:1px solid var(--line);margin-bottom:24px}
+.wr-col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;position:relative;cursor:default}
+.wr-col .v{font-family:var(--mono);font-size:9px;color:var(--dim);margin-bottom:2px;white-space:nowrap}
+.wr-col .b{width:100%;max-width:26px;border-radius:3px 3px 0 0;background:linear-gradient(180deg,rgba(79,156,249,.9),rgba(79,156,249,.35));min-height:2px;transition:height .6s cubic-bezier(.2,.7,.2,1)}
+.wr-col.zero .b{background:rgba(131,145,168,.28)}
+.wr-col.spike .b{background:linear-gradient(180deg,rgba(230,162,60,.95),rgba(230,162,60,.35))}
+.wr-col.last .b{background:linear-gradient(180deg,rgba(240,185,11,.95),rgba(240,185,11,.4))}
+.wr-col.last .v{color:var(--gold);font-weight:700}
+.wr-col .d{position:absolute;bottom:-18px;left:50%;transform:translateX(-50%);font-family:var(--mono);font-size:9px;color:var(--faint);white-space:nowrap}
+.wr-col .d.show{color:var(--dim)}
+.wr-col:first-child .d{left:0;transform:none}
+.wr-col:last-child .d{left:auto;right:0;transform:none}
+.wr-labels{display:flex;gap:5px;margin-top:22px;font-family:var(--mono);font-size:10px;color:var(--faint);justify-content:space-between}
+.quote{margin-top:10px;padding:9px 12px;border-radius:10px;background:rgba(255,255,255,.025);border:1px solid var(--line);font-size:12px;color:var(--dim);line-height:1.65}
+.quote b{color:var(--txt);font-weight:600}
+.quote.warnq{background:rgba(230,162,60,.055);border-color:rgba(230,162,60,.22)}
+.quote.warnq b{color:var(--warn)}
+/* 个人数据 */
+.bk-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.bk-tile{background:rgba(11,14,20,.55);border:1px solid var(--line);border-radius:10px;padding:10px 11px}
+.bk-tile .n{font-family:var(--mono);font-size:21px;font-weight:700;color:#eef3fa;line-height:1.2}
+.bk-tile .n small{font-size:11px;color:var(--dim);font-weight:500;margin-left:2px}
+.bk-tile .l{font-size:11.5px;color:var(--dim);margin-top:2px}
+.bk-tile .m{font-size:10.5px;color:var(--faint);font-family:var(--mono);margin-top:1px}
+.bk-rest{margin-top:10px;display:flex;flex-wrap:wrap;gap:5px}
+.bk-rest .tag{font-size:10.5px}
+.privacy{display:flex;gap:9px;align-items:flex-start;margin-top:12px;padding:9px 11px;border-radius:10px;background:rgba(63,185,132,.055);border:1px solid rgba(63,185,132,.2);font-size:11.8px;color:var(--dim);line-height:1.6}
+.privacy .ic{flex:none}
+.privacy code{font-family:var(--mono);font-size:11px;color:#9fdcc4}
+
+/* ---------- 05 修复记录 ---------- */
+.tl{position:relative;display:grid;gap:14px;padding-left:26px}
+.tl::before{content:"";position:absolute;left:7px;top:8px;bottom:8px;width:2px;background:linear-gradient(180deg,rgba(240,185,11,.5),rgba(79,156,249,.35),rgba(176,122,245,.3),rgba(63,185,132,.25))}
+.tl-item{position:relative;padding:15px 18px 15px}
+.tl-item::before{content:"";position:absolute;left:-24px;top:19px;width:12px;height:12px;border-radius:50%;background:var(--bg);border:3px solid var(--tc,var(--gold));box-shadow:0 0 0 3px rgba(11,14,20,1);z-index:1}
+.tl-head{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:7px}
+.tl-ver{font-family:var(--mono);font-size:11.5px;font-weight:700;color:var(--tc,var(--gold));padding:2px 8px;border-radius:6px;border:1px solid var(--tc,var(--gold));background:rgba(255,255,255,.02);opacity:.95}
+.tl-head h3{font-size:15px;font-weight:750;color:#eef3fa}
+.tl-head .date{font-family:var(--mono);font-size:11px;color:var(--faint);margin-left:auto;white-space:nowrap}
+.tl-body{display:grid;gap:5px}
+.tl-body p{font-size:12.6px;color:var(--dim);line-height:1.66;padding-left:14px;position:relative}
+.tl-body p::before{content:"";position:absolute;left:1px;top:8px;width:5px;height:5px;border-radius:50%;background:var(--tc,var(--gold));opacity:.7}
+.tl-body p b{color:#e3eaf5;font-weight:600}
+.tl-body p code{font-family:var(--mono);font-size:11px;color:#a9b8cf;background:rgba(255,255,255,.04);padding:0 4px;border-radius:4px}
+.tl-body p.res b{color:var(--ok)}
+.miles{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px;align-items:center}
+.miles .lbl{font-size:11.5px;color:var(--faint);margin-right:2px}
+.miles .chip{font-size:11px;padding:2px 9px}
+
+/* ---------- 06 部署速查 ---------- */
+.ops-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,.95fr);gap:14px;align-items:start}
+.tree{font-family:var(--mono);font-size:11.5px;line-height:1.85;color:var(--dim);overflow-x:auto;white-space:pre;padding:2px 0}
+.tree b{color:#e8eef7;font-weight:600}
+.tree .c{color:var(--faint)}
+.tree .g{color:var(--gold)}
+.tree .r{color:var(--risk)}
+.status-list{display:grid;gap:8px}
+.st{display:flex;gap:9px;align-items:flex-start;font-size:12.3px;line-height:1.58;color:var(--dim)}
+.st .dot{flex:none;width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;margin-top:1px}
+.st.done .dot{background:rgba(63,185,132,.14);color:var(--ok);border:1px solid rgba(63,185,132,.35)}
+.st.todo .dot{background:rgba(230,162,60,.12);color:var(--warn);border:1px solid rgba(230,162,60,.35)}
+.st b{color:#e3eaf5;font-weight:600}
+.st code{font-family:var(--mono);font-size:11px;color:#a9b8cf;word-break:break-all}
+.link-list{display:grid;gap:7px;margin-bottom:14px}
+.link-row{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:9px;background:rgba(11,14,20,.55);border:1px solid var(--line);font-size:12px;min-width:0}
+.link-row .ll{flex:none;color:var(--faint);font-size:11px;width:54px}
+.link-row a,.link-row .mono{font-family:var(--mono);font-size:11px;color:var(--blue);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.link-row .mono{color:var(--dim)}
+.steps3{display:grid;gap:7px;counter-reset:s3}
+.steps3 li{list-style:none;display:flex;gap:9px;align-items:flex-start;font-size:12.3px;color:var(--dim);line-height:1.6}
+.steps3 li::before{counter-increment:s3;content:counter(s3);flex:none;width:19px;height:19px;border-radius:50%;background:rgba(240,185,11,.1);border:1px solid rgba(240,185,11,.35);color:var(--gold);font-family:var(--mono);font-size:10.5px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:2px}
+.steps3 li b{color:#e3eaf5;font-weight:600}
+.steps3 li code{font-family:var(--mono);font-size:11px;color:#a9b8cf}
+.sub-h{font-size:12px;font-weight:700;color:var(--dim);letter-spacing:.06em;margin:14px 0 7px;display:flex;align-items:center;gap:7px}
+.sub-h::after{content:"";flex:1;height:1px;background:var(--line)}
+
+/* ---------- 页脚 ---------- */
+.foot{margin-top:46px;border-top:1px solid var(--line);padding:24px 0 34px;background:linear-gradient(180deg,transparent,rgba(14,19,29,.6))}
+.foot-in{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap;align-items:flex-start}
+.foot .l{font-size:12px;color:var(--dim);line-height:1.75;max-width:720px}
+.foot .l b{color:var(--txt);font-weight:600}
+.foot .r{font-size:11.5px;color:var(--faint);text-align:right;line-height:1.8;font-family:var(--mono)}
+.disclaimer{font-size:11.5px;color:var(--faint);margin-top:10px;padding-left:11px;border-left:2px solid var(--line2);line-height:1.7}
+
+/* ---------- 动效 ---------- */
+.reveal{opacity:0;transform:translateY(14px);transition:opacity .55s ease,transform .55s ease}
+.reveal.in{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  .reveal{opacity:1;transform:none;transition:none}
+  .eyebrow i{animation:none}
+  .reg-row .bar,.wr-col .b{transition:none}
+}
+@media print{
+  .nav,.hero-cta{display:none}
+  .reveal{opacity:1!important;transform:none!important}
+  body{background:#fff}
+}
+
+/* ---------- 响应式 ---------- */
+@media (max-width:1020px){
+  .hero-grid{grid-template-columns:1fr;gap:26px}
+  .snap{max-width:560px}
+  .pipe-grid{grid-template-columns:1fr}
+  .data-grid,.data-grid.eq{grid-template-columns:1fr}
+  .ops-grid{grid-template-columns:1fr 1fr}
+  .ops-grid .card:last-child{grid-column:1/-1}
+  .mods{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .mod{grid-column:span 2}
+  .mod.wide{grid-column:span 2}
+}
+@media (max-width:760px){
+  .wrap{padding:0 16px}
+  .nav-in{padding:0 16px;gap:8px}
+  .brand small{display:none}
+  .nav-links{display:none}
+  .nav-cta{margin-left:auto}
+  .hero{padding:96px 0 26px}
+  .ops-grid{grid-template-columns:1fr}
+  .sec-head{align-items:flex-start}
+  .stat .v{font-size:21px}
+  .years{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+  .yr .a{font-size:12px}
+  .yr .r{display:none}
+  .zone-head .sub{display:none}
+  .tl{padding-left:20px}
+  .tl-item::before{left:-19px}
+  .tl-head .date{margin-left:0;width:100%}
+  .conn{height:34px}
+  .conn .lab{font-size:10.3px;padding:3px 9px}
+  .mark{width:6px;height:6px;margin:-3px 0 0 -3px}
+  .mark.wide{width:5px;height:5px}
+  .lane{grid-template-columns:64px minmax(0,1fr)}
+  .beat-axis{padding-left:70px}
+  .foot .r{text-align:left}
+}
+@media (max-width:560px){
+  .mods{grid-template-columns:1fr}
+  .mod,.mod.wide{grid-column:1/-1}
+  .snap-grid{gap:8px}
+  .stat{padding:10px}
+  .stat .v{font-size:19px}
+  .reg-row{grid-template-columns:42px minmax(0,1fr) 42px;height:21px}
+  .reg-axis{grid-template-columns:42px minmax(0,1fr) 42px}
+  .regions{grid-template-columns:42px minmax(0,1fr) 42px}
+  .reg-overlay{left:50px;right:50px}
+  .steps .step{font-size:10.3px;padding:3px 7px}
+  .wr-chart{gap:3px}
+  .wr-col .d{font-size:8px}
+}
+</style>
+</head>
+<body>
+<nav class="nav">
+  <div class="nav-in">
+    <a class="brand" href="#top"><span class="logo">🥚</span>鸡蛋半量化研判系统<small>· 全景总览</small></a>
+    <div class="nav-links" id="navLinks">
+      <a href="#arch">架构总览</a>
+      <a href="#pipe">自动管线</a>
+      <a href="#modules">核心模块</a>
+      <a href="#data">数据资产</a>
+      <a href="#fixes">修复记录</a>
+      <a href="#ops">部署速查</a>
+    </div>
+    <a class="nav-cta" href="semi.html" target="_blank" rel="noopener">进入系统 ↗</a>
+  </div>
+</nav>
+
+<header class="hero" id="top">
+  <div class="wrap hero-grid">
+    <div>
+      <span class="eyebrow"><i></i>System Overview · 2026-12-14</span>
+      <h1>鸡蛋半量化研判系统<span class="grad">系统全景总览</span></h1>
+      <p class="lead">一页看懂整套系统：<b>通达信数据自动进仓</b> → <b>GitHub Actions 幂等推送</b> → <b>Pages 静态分发</b> → <b>单文件网页零依赖消费</b>；个人台账 <b>云端 Gist 自动备份</b>，换设备双通道找回。</p>
+      <div class="chips">
+        <span class="chip gold"><b>n131</b> 迁移部署版</span>
+        <span class="chip">单文件应用 <b>513 KB</b></span>
+        <span class="chip">外部依赖 <b>0</b></span>
+        <span class="chip">个人数据 <b>15 类</b></span>
+        <span class="chip ok"><b>Pages 已上线</b></span>
+      </div>
+      <div class="hero-cta">
+        <a class="btn btn-primary" href="semi.html" target="_blank" rel="noopener">进入研判系统 ↗</a>
+        <a class="btn btn-ghost" href="#arch">查看数据流架构 ↓</a>
+      </div>
+    </div>
+    <aside class="snap" aria-label="系统实时快照">
+      <div class="snap-head">
+        <span class="t">SYSTEM SNAPSHOT · 当前快照</span>
+        <span class="live"><i></i>运行中</span>
+      </div>
+      <div class="snap-grid">
+        <div class="stat">
+          <div class="k">🥚 现货 18 区均价</div>
+          <div class="v"><span id="kSpot">3.757</span><small>元/斤</small></div>
+          <div class="s" id="kSpotSub">2026-12-13 · 较前日 +0.015（+0.40%）</div>
+        </div>
+        <div class="stat">
+          <div class="k">📦 注册仓单</div>
+          <div class="v"><span id="kWr">0</span><small>张</small></div>
+          <div class="s" id="kWrSub">2026-12-04 · 零仓单 = 无交割压制</div>
+        </div>
+        <div class="stat">
+          <div class="k">📈 现货历史序列</div>
+          <div class="v"><span id="kHist">1,772</span><small>天</small></div>
+          <div class="s" id="kHistSub">2022-01-01 → 2026-12-13 · 5 个年度</div>
+        </div>
+        <div class="stat">
+          <div class="k">🗂 个人台账</div>
+          <div class="v"><span id="kBackup">601</span><small>条</small></div>
+          <div class="s" id="kBackupSub">15 类 · 私有 Gist 自动备份</div>
+        </div>
+      </div>
+      <div class="snap-foot">
+        <span>🔗</span>
+        <span>线上入口 <code>xizhenchao123.github.io/egg-system/</code> · 自动跳转 <code>semi.html</code></span>
+      </div>
+    </aside>
+  </div>
+</header>
+
+<main class="wrap">
+
+<!-- ================= 01 架构总览 ================= -->
+<section class="sec" id="arch">
+  <div class="sec-head">
+    <div>
+      <div class="sec-title"><span class="sec-no">01</span><h2>架构总览 · 数据从哪来，到哪去</h2></div>
+      <p class="sec-desc">五层结构：数据源 → GitHub Actions 自动化 → GitHub 仓库与 Pages 分发 → 浏览器端单文件应用 → 私有 Gist 备份回路。金色是数据主线，紫色是自动化，蓝色是浏览器直连源，绿色是备份回路。</p>
+    </div>
+    <div class="legend">
+      <span><i style="background:var(--gold)"></i>数据主线</span>
+      <span><i style="background:var(--purple)"></i>自动化</span>
+      <span><i style="background:var(--blue)"></i>页面直连</span>
+      <span><i style="background:var(--ok)"></i>备份回路</span>
+    </div>
+  </div>
+  <div class="card arch reveal">
+    <div class="zone" data-c="gold">
+      <div class="zone-head"><span class="zone-no">L1</span><h3>数据源</h3><span class="sub">外部数据从哪里来</span></div>
+      <div class="nodes">
+        <div class="node" data-c="gold"><div class="ic">📡</div><div><b>通达信 F9 · MCP</b><small><code>tdx_futures_deep_info</code>：现货 18 地区均价表、仓单日报序列</small></div></div>
+        <div class="node" data-c="warn"><div class="ic">🔑</div><div><b>OAuth 令牌链</b><small><code>auth.tdx.com.cn</code> · access / refresh token 自动续期，轮换后回写 Secrets</small></div></div>
+        <div class="node" data-c="blue"><div class="ic">🌐</div><div><b>页面直连源（浏览器侧）</b><small>新浪财经 JSONP（K 线默认）· 东方财富（日线兜底 / 前 20 持仓排行）· 商务部（全国鸡蛋批发价）</small><span class="flowtag blue">↳ 直达 L4 应用层</span></div></div>
+      </div>
+    </div>
+    <div class="conn" data-c="gold"><span class="lab"><b>抓取</b> F9 数据 · 令牌轮换回写</span></div>
+    <div class="zone" data-c="purple">
+      <div class="zone-head"><span class="zone-no">L2</span><h3>自动化层 · GitHub Actions</h3><span class="sub">2 条工作流 · 5 个脚本 · 2 个 Secrets</span></div>
+      <div class="nodes">
+        <div class="node" data-c="purple"><div class="ic">⏱</div><div><b>spot18-daily</b><small>cron <code>40 */2 * * *</code>（UTC）· 全天每 2 小时检查 · 支持手动 <code>workflow_dispatch</code></small></div></div>
+        <div class="node" data-c="purple"><div class="ic">🛡</div><div><b>spot18-patrol 巡检</b><small>北京 08:30 / 08:50 / 09:10 / 09:30 / 09:50 五班 · 判新鲜度，陈旧自动补推</small></div></div>
+        <div class="node" data-c="warn"><div class="ic">🔐</div><div><b>Secrets 保险柜</b><small><code>GHTOKEN</code>（写仓库）· <code>TDXTOKEN_JSON</code>（通达信会话，sealed box 回写）</small></div></div>
+      </div>
+    </div>
+    <div class="conn" data-c="purple"><span class="lab"><b>幂等推送</b> · 仅数据有变化时写（Contents API）</span></div>
+    <div class="zone" data-c="blue">
+      <div class="zone-head"><span class="zone-no">L3</span><h3>存储与分发 · GitHub 仓库 → GitHub Pages</h3><span class="sub">xizhenchao123/egg-system · main</span></div>
+      <div class="nodes">
+        <div class="node" data-c="blue"><div class="ic">📄</div><div><b>semi.html</b><small>系统本体 · 单文件 513 KB · 零外部依赖 · 五个标签页</small></div></div>
+        <div class="node" data-c="gold"><div class="ic">📊</div><div><b>spot18.json</b><small>18 地区均价 + 1,772 天历史 · 解析无变化（<code>PARSE_NO_CHANGE</code>）不推送</small></div></div>
+        <div class="node" data-c="gold"><div class="ic">📦</div><div><b>wrsnap.json</b><small>仓单近 15 期序列 + 近 5 日摘要 · <code>WR_NO_CHANGE</code> 不推送</small></div></div>
+        <div class="node" data-c="blue"><div class="ic">🚀</div><div><b>GitHub Pages</b><small><code>xizhenchao123.github.io/egg-system/</code> · <code>index.html</code> 自动跳转 <code>semi.html</code></small></div></div>
+      </div>
+    </div>
+    <div class="conn" data-c="blue"><span class="lab"><b>HTTPS 静态分发</b> · fetch('spot18.json') / fetch('wrsnap.json')</span></div>
+    <div class="zone" data-c="gold">
+      <div class="zone-head"><span class="zone-no">L4</span><h3>应用层 · 浏览器端 semi.html</h3><span class="sub">单文件 · 打开即用 · 所有计算在本机</span></div>
+      <div class="nodes">
+        <div class="node" data-c="gold"><div class="ic">🧭</div><div><b>五个标签页</b><small>盘面 · 研判 · 策略 · 复盘 · 设置 — K 线、四项打分、策略输出、对账复盘全在本机完成</small></div></div>
+        <div class="node" data-c="blue"><div class="ic">📥</div><div><b>数据消费</b><small><code>fetch</code> spot18 / wrsnap（1 小时节流）→ 自动填 F9 现货价与仓单卡；失败回退内置快照</small></div></div>
+        <div class="node" data-c="blue"><div class="ic">⚡</div><div><b>页面直连实时源</b><small>东财前 20 持仓排行 · 商务部批发价（24h 缓存）· 新浪 / 东财 K 线</small></div></div>
+        <div class="node" data-c="ok"><div class="ic">💾</div><div><b>localStorage</b><small>15 类个人数据（日志 / 台账 / 快照 / 案例 / 设置）· 只存在你的浏览器里</small></div></div>
+      </div>
+    </div>
+    <div class="conn two" data-c="ok"><span class="lab">⇅ <b>自动备份</b> · 恢复（云端搜索 / 文件导入）</span></div>
+    <div class="zone" data-c="ok">
+      <div class="zone-head"><span class="zone-no">L5</span><h3>云端备份 · 私有 GitHub Gist</h3><span class="sub">secret Gist · 仅令牌持有者可读写</span></div>
+      <div class="nodes">
+        <div class="node" data-c="ok"><div class="ic">🗄</div><div><b>jd_backup.json</b><small>版本 n110 · 15 类个人数据 · 载入 5s 首推 / 本地变更 45s 防抖 / 切后台即推 / 手动备份</small></div></div>
+        <div class="node" data-c="ok"><div class="ic">🧯</div><div><b>冲突治理（n128）</b><small>页内推送互斥 + 内容指纹跳过 + 409 四次退避重试 + 远端一致性核对</small></div></div>
+        <div class="node" data-c="ok"><div class="ic">♻️</div><div><b>恢复双通道（n129）</b><small>① 从云端恢复：自动搜索令牌名下备份 Gist 并认领 ② ⤓ 从文件恢复：离线导入 jd_backup.json</small></div></div>
+        <div class="node" data-c="dim"><div class="ic">🚫</div><div><b>公开仓库永不收录</b><small><code>.gitignore</code> 排除 <code>data/jd_backup.json</code>；令牌只存本机与 GitHub Secrets</small></div></div>
+      </div>
+    </div>
+    <div class="arch-foot">
+      <span><b>读图提示：</b>自下而上是一次「打开页面 → 消费数据 → 备份个人台账」的完整闭环；自上而下是一次「抓取 → 解析 → 幂等推送 → Pages 生效」的自动更新。</span>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 02 自动管线 ================= -->
+<section class="sec" id="pipe">
+  <div class="sec-head">
+    <div>
+      <div class="sec-title"><span class="sec-no">02</span><h2>每日自动管线 · 两条管线 + 五班巡检</h2></div>
+      <p class="sec-desc">抓取、解析、推送全部在 GitHub Actions 里完成；核心原则是「高频检查 + 幂等推送」——多跑只是多检查，绝不强行推送没有变化的数据。</p>
+    </div>
+    <div class="aside">运行环境 Node 20 · ubuntu-latest · timeout 10 min</div>
+  </div>
+
+  <div class="pipe-grid">
+    <div class="stack">
+      <div class="card card-pad pipe-card reveal">
+        <div class="card-h">
+          <h3><span class="pipe-dot" style="background:var(--gold)"></span>Pipeline A · 现货 18 区均价</h3>
+          <span class="tag gold">工作流 spot18-daily</span>
+        </div>
+        <div class="steps">
+          <span class="step purple">spot18_oauth_fetch.js</span><span class="arrow">→</span>
+          <span class="step">TDX MCP 抓取</span><span class="arrow">→</span>
+          <span class="step">spot18_data.json</span><span class="arrow">→</span>
+          <span class="step">parse_spot18.js</span><span class="arrow">→</span>
+          <span class="step gold">push_spot18.js</span><span class="arrow">→</span>
+          <span class="step ok">spot18.json · Pages</span>
+        </div>
+        <ul class="notes">
+          <li><b>令牌三级获取：</b>先读缓存 → 过期用 refresh_token 自动续期 → 仍失败则显式报错；轮换后的新令牌用 PyNaCl sealed box 回写 Secret <code>TDXTOKEN_JSON</code>，下次运行继续可用。</li>
+          <li><b>幂等：</b>解析结果与线上一致时输出 <code>PARSE_NO_CHANGE</code> 直接跳过，不产生提交；有变化才走 GitHub Contents API 写入。</li>
+          <li><b>产出：</b>18 个产区均价 + 每日均价历史序列（当前 1,772 天，自 2022-01-01 起）。</li>
+        </ul>
+      </div>
+
+      <div class="card card-pad pipe-card reveal">
+        <div class="card-h">
+          <h3><span class="pipe-dot" style="background:var(--gold)"></span>Pipeline B · 注册仓单快照</h3>
+          <span class="tag gold">工作流 spot18-daily</span>
+        </div>
+        <div class="steps">
+          <span class="step purple">wr_daily_fetch.js</span><span class="arrow">→</span>
+          <span class="step">TDX F9 仓单日报</span><span class="arrow">→</span>
+          <span class="step gold">wrsnap.json</span><span class="arrow">→</span>
+          <span class="step ok">Pages 回读校验</span>
+        </div>
+        <ul class="notes">
+          <li><b>产出：</b>仓单总量 + 近 15 期序列 + 近 5 日摘要文案 + 风险提示（零仓单 = 无交割压制）。</li>
+          <li><b>幂等：</b><code>WR_NO_DATA</code> / <code>WR_NO_CHANGE</code> 均不推送；推送后回读 Pages 地址校验一致才算完成。</li>
+          <li><b>现货日志补录：</b><code>spot_append.js</code> 负责现货日志的 append-only 增量补录（保留既有顺序与备注，只追加新日期）。</li>
+        </ul>
+      </div>
+
+      <div class="card card-pad pipe-card reveal">
+        <div class="card-h">
+          <h3><span class="pipe-dot" style="background:var(--purple)"></span>巡检 · 早高峰五班兜底</h3>
+          <span class="tag purple">工作流 spot18-patrol</span>
+        </div>
+        <div class="steps">
+          <span class="step">读取线上 spot18 / wrsnap</span><span class="arrow">→</span>
+          <span class="step">新鲜度判定</span><span class="arrow">→</span>
+          <span class="step purple">STALE → 自动补推</span><span class="arrow">→</span>
+          <span class="step">云端工作流健康判定</span>
+        </div>
+        <ul class="notes">
+          <li><b>新鲜度口径：</b>spot18 数据日期 = 北京今日或昨日即 <b>OK</b>；否则标 <b>STALE</b> 并调用 <code>spot18_oauth_fetch.js --headless</code> 补推。</li>
+          <li><b>五班防漂移：</b>北京 08:30 / 08:50 / 09:10 / 09:30 / 09:50 各触发一次，幂等可重复，任意一班跑通即兜底。</li>
+          <li><b>健康可见：</b>读取 <code>spot18.yml</code> 最近一次 schedule 运行结论（OK / FAIL / RUNNING），汇总进运行摘要。</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="stack">
+      <div class="card card-pad reveal">
+        <div class="card-h">
+          <h3><span class="ic">🕗</span>每天自动化节拍</h3>
+          <span class="sub">北京时间 · 24 小时</span>
+        </div>
+        <div class="beat">
+          <div class="beat-lanes">
+            <div class="lane">
+              <div class="name"><b>巡检 5 班</b>08:30–09:50</div>
+              <div class="track">
+                <div class="lane-band" style="left:35.42%;width:5.55%"></div>
+                <span class="mark g" style="left:35.42%" title="08:30 巡检（北京）"></span>
+                <span class="mark g" style="left:36.81%" title="08:50 巡检（北京）"></span>
+                <span class="mark g" style="left:38.19%" title="09:10 巡检（北京）"></span>
+                <span class="mark g" style="left:39.58%" title="09:30 巡检（北京）"></span>
+                <span class="mark g" style="left:40.97%" title="09:50 巡检（北京）"></span>
+              </div>
+            </div>
+            <div class="lane">
+              <div class="name"><b>数据检查</b>每 2 小时 ×12</div>
+              <div class="track">
+                <span class="mark s" style="left:2.78%" title="00:40 spot18-daily 检查"></span>
+                <span class="mark s" style="left:11.11%" title="02:40 spot18-daily 检查"></span>
+                <span class="mark s" style="left:19.44%" title="04:40 spot18-daily 检查"></span>
+                <span class="mark s" style="left:27.78%" title="06:40 spot18-daily 检查"></span>
+                <span class="mark s" style="left:36.11%" title="08:40 spot18-daily 检查"></span>
+                <span class="mark s" style="left:44.44%" title="10:40 spot18-daily 检查"></span>
+                <span class="mark s" style="left:52.78%" title="12:40 spot18-daily 检查"></span>
+                <span class="mark s" style="left:61.11%" title="14:40 spot18-daily 检查"></span>
+                <span class="mark s" style="left:69.44%" title="16:40 spot18-daily 检查"></span>
+                <span class="mark s" style="left:77.78%" title="18:40 spot18-daily 检查"></span>
+                <span class="mark s" style="left:86.11%" title="20:40 spot18-daily 检查"></span>
+                <span class="mark s" style="left:94.44%" title="22:40 spot18-daily 检查"></span>
+              </div>
+            </div>
+          </div>
+          <div class="beat-axis"><span>00:00</span><span>04:00</span><span>08:00</span><span>12:00</span><span>16:00</span><span>20:00</span><span>24:00</span></div>
+          <div class="beat-legend">
+            <span><i style="background:var(--purple)"></i>巡检班次（5 次/天，早高峰兜底）</span>
+            <span><i style="background:var(--gold)"></i>数据检查（12 次/天，cron 40 */2 UTC）</span>
+          </div>
+        </div>
+        <div class="sub-h">浏览器端节拍（页面自己做的事）</div>
+        <div class="rhythm">
+          <span class="chip">打开 5s 后 <b>首次备份</b></span>
+          <span class="chip">本地变更 <b>45s 防抖</b></span>
+          <span class="chip">切后台 <b>立即推</b></span>
+          <span class="chip">F9 现货 / 仓单 <b>1h 节流</b></span>
+          <span class="chip">批发价 <b>24h 缓存</b></span>
+          <span class="chip">手动 <b>立即备份</b></span>
+        </div>
+      </div>
+
+      <div class="card card-pad reveal">
+        <div class="card-h">
+          <h3><span class="ic">🔐</span>令牌与安全</h3>
+          <span class="sub">最小暴露面</span>
+        </div>
+        <ul class="notes">
+          <li><b>仓库 Secrets：</b><code>GHTOKEN</code>（写入仓库与数据文件）、<code>TDXTOKEN_JSON</code>（通达信会话 JSON 原文）。</li>
+          <li><b>本地凭证：</b><code>.ghtoken</code>、<code>.tdx_token.json</code> 一律被 <code>.gitignore</code> 排除，不提交、不进日志、不写进命令行参数。</li>
+          <li><b>迁移包卫生：</b>迁移包与公开仓库均不含任何令牌；<code>data/jd_backup.json</code> 个人备份永不入库。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 03 核心模块 ================= -->
+<section class="sec" id="modules">
+  <div class="sec-head">
+    <div>
+      <div class="sec-title"><span class="sec-no">03</span><h2>核心模块 · 五个标签页各司其职</h2></div>
+      <p class="sec-desc">semi.html 是单文件网页应用，打开即用、无需安装；所有指标与策略在本机计算，个人数据只写入浏览器 localStorage 并同步到你的私有 Gist。</p>
+    </div>
+    <div class="aside">标签页：盘面 / 研判 / 策略 / 复盘 / 设置</div>
+  </div>
+  <div class="mods">
+    <div class="card mod" style="--mc:var(--gold)">
+      <div class="mod-head"><span class="mod-tab">01</span><h3>盘面</h3><span class="en">MARKET</span></div>
+      <ul>
+        <li><b>K 线主图：</b>新浪财经 JSONP 默认免配置，东财日线兜底。</li>
+        <li><b>主力合约自动锁定：</b>全合约枚举按持仓量自动跟随主力，支持手动切换（n131 修复后启动与切换均正常）。</li>
+        <li><b>方向总纲 / 综合评级：</b>顶部横幅直接给出多空方向与机会评级。</li>
+        <li><b>锚信号应对预案 + 入场计划卡：</b>每日开盘复检对照，方向 ≠ 买点。</li>
+        <li><b>风险提示 + 实时刷新频率</b>可调。</li>
+      </ul>
+      <div class="mod-foot"><span class="tag">新浪 JSONP</span><span class="tag">东财兜底</span><span class="tag">主力自动跟随</span></div>
+    </div>
+    <div class="card mod" style="--mc:var(--blue)">
+      <div class="mod-head"><span class="mod-tab">02</span><h3>研判</h3><span class="en">JUDGE</span></div>
+      <ul>
+        <li><b>四项打分：</b>规则引擎，每项 0–25 分，汇总综合总分。</li>
+        <li><b>势 · 位 · 态：</b>多周期趋势结构 + 位 · 关键价位（只保留重要波段点）。</li>
+        <li><b>资金鹰眼 · 威科夫量仓</b>与<b>主力资金动向</b>（方案 A 辅助预警，不参与总分）。</li>
+        <li><b>研判输出 · 固定模板：</b>傅海棠供需 → 势位态 → 威科夫鹰眼；盘中 11 项 / 收盘 6 项，置顶展示。</li>
+        <li><b>入场计划卡：</b>到位 + 确认才动手。</li>
+      </ul>
+      <div class="mod-foot"><span class="tag blue">四项打分 0–25</span><span class="tag">盘中 11 项 / 收盘 6 项</span><span class="tag">固定模板</span></div>
+    </div>
+    <div class="card mod" style="--mc:var(--purple)">
+      <div class="mod-head"><span class="mod-tab">03</span><h3>策略</h3><span class="en">STRATEGY</span></div>
+      <ul>
+        <li><b>AI 交易策略输出：</b>live / close 双模式均展示，不依赖收盘复盘；支持一键复制策略。</li>
+        <li><b>持仓跟踪 · 人工录入：</b>第五步，持仓后自动监测方向、开仓价与盈亏状态。</li>
+        <li><b>历史策略回查：</b>每个交易日收盘复盘自动存档，当前已存 <b>35 条</b>。</li>
+      </ul>
+      <div class="mod-foot"><span class="tag purple">live / close 双模式</span><span class="tag">持仓监测</span><span class="tag">策略存档 35</span></div>
+    </div>
+    <div class="card mod wide" style="--mc:var(--ok)">
+      <div class="mod-head"><span class="mod-tab">04</span><h3>复盘</h3><span class="en">RECAP · 自我校验闭环</span></div>
+      <ul>
+        <li><b>收盘复盘：</b>汇总当日盘面、研判与策略输出。</li>
+        <li><b>信号对账 · 系统自检：</b>系统信号自动快照与事后对赌统计（当前 <b>250 条快照</b>）；<b>判定对账</b>三项自动核销；<b>适宜度实效台账</b>（<b>33 条</b>）。</li>
+        <li><b>交易日志 · AI 自动复盘：</b>逐笔录入方向、开仓价与复盘结论（当前 <b>242 条</b>）。</li>
+        <li><b>历史案例库：</b>2013 年以来的内置案例 + 个人案例（<b>41 条</b>）。</li>
+        <li><b>产业对照 · 会后清单：</b>只读参考层；<b>云端自动备份</b>设置卡也在这里。</li>
+      </ul>
+      <div class="mod-foot"><span class="tag ok">快照 250</span><span class="tag ok">日志 242</span><span class="tag ok">案例 41</span><span class="tag ok">适宜度 33</span><span class="tag ok">策略 35</span></div>
+    </div>
+    <div class="card mod wide" style="--mc:var(--warn)">
+      <div class="mod-head"><span class="mod-tab">05</span><h3>设置</h3><span class="en">SETTINGS · 数据源与备份</span></div>
+      <ul>
+        <li><b>现货基本面 · 人工录入：</b>今日 / 昨日现货均价手工兜底；自动源可用时由 spot18.json 自动填充。</li>
+        <li><b>行情数据源 · API 接入：</b>内置新浪财经 JSONP（默认免配置），可切换自定义 API 覆盖 K 线数据。</li>
+        <li><b>云端自动备份：</b>粘贴 GitHub 令牌 → 自动备份到私有 Gist；支持「立即备份」「从云端恢复」「⤓ 从文件恢复」。</li>
+        <li><b>刷新频率与合约：</b>实时刷新频率、当前合约可调。</li>
+      </ul>
+      <div class="mod-foot"><span class="tag warn">私有 Gist 自动备份</span><span class="tag warn">从文件恢复 jd_backup.json</span><span class="tag warn">自定义 API</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 04 数据资产 ================= -->
+<section class="sec" id="data">
+  <div class="sec-head">
+    <div>
+      <div class="sec-title"><span class="sec-no">04</span><h2>数据资产 · 用真实数据看系统</h2></div>
+      <p class="sec-desc">下面四张卡片全部来自系统当前真实文件（spot18.json / wrsnap.json / jd_backup.json）。若本页与数据文件放在同一目录，打开时会自动尝试读取最新文件刷新，否则使用内置快照。</p>
+    </div>
+    <div class="aside"><span class="tag blue" id="dataFresh">内置快照 · 2026-12-14</span></div>
+  </div>
+
+  <div class="data-grid">
+    <div class="card card-pad reveal">
+      <div class="card-h">
+        <h3><span class="ic">📍</span>现货 · 18 地区均价</h3>
+        <span class="sub"><code>spot18.json</code> · 数据日 <span id="spotDateTxt">2026-12-13</span></span>
+      </div>
+      <div class="legend-inline">
+        <span><i style="background:var(--dn)"></i>低于全国均价</span>
+        <span><i style="background:var(--up)"></i>高于全国均价</span>
+        <span><i class="dash"></i>全国均价线 3.757</span>
+        <span>条长按 3.50–4.25 元/斤刻度</span>
+      </div>
+      <div class="regions" id="regionChart"></div>
+      <div class="reg-axis"><span></span><div class="ticks"><span>3.50</span><span>3.75</span><span>4.00</span><span>4.25</span></div><span></span></div>
+      <div class="data-chips">
+        <span class="chip">全国均价 <b class="gold" id="chipAvg">3.757</b> 元/斤</span>
+        <span class="chip">最低 <b class="dn" id="chipMin">东台 3.56</b></span>
+        <span class="chip">最高 <b class="up" id="chipMax">官渡 4.19</b></span>
+        <span class="chip">极差 <b id="chipSpread">0.63</b> 元/斤</span>
+        <span class="chip">较前日 <b id="chipDelta">+0.015（+0.40%）</b></span>
+      </div>
+    </div>
+
+    <div class="card card-pad reveal">
+      <div class="card-h">
+        <h3><span class="ic">📈</span>现货均价 · 五年走势</h3>
+        <span class="sub"><code>spot18.json</code> · <span id="histNTxt">1,772</span> 个交易日</span>
+      </div>
+      <div class="spark-wrap" id="sparkWrap"></div>
+      <div class="years" id="yearTiles"></div>
+      <p style="font-size:11px;color:var(--faint);margin-top:8px;line-height:1.6">年度均价 = 该年全部现货日均价算术平均；区间为该年最低–最高（元/斤）。图中折线为等间隔抽样 61 个点。</p>
+    </div>
+  </div>
+
+  <div class="data-grid eq">
+    <div class="card card-pad reveal">
+      <div class="card-h">
+        <h3><span class="ic">📦</span>注册仓单 · 近 15 期</h3>
+        <span class="sub"><code>wrsnap.json</code> · 数据日 <span id="wrDateTxt">2026-12-04</span></span>
+      </div>
+      <div class="data-chips" style="margin:0 0 4px">
+        <span class="chip">最新 <b class="gold" id="wrNowTxt">0 张</b></span>
+        <span class="chip">近期峰值 <b class="warn" id="wrPeakTxt">204 张</b>（<span id="wrPeakDate">2026-09-28</span>）</span>
+        <span class="chip">样本 <b id="wrNTxt">15 期</b></span>
+        <span class="chip">纵轴平方根刻度</span>
+      </div>
+      <div class="wr-chart" id="wrChart"></div>
+      <div class="quote"><b>📝 快照备注：</b><span id="wrNoteTxt">当前零仓单（近期曾有注册后注销/归零）；近5日：2026-12-04=0、2026-12-03=2、2026-12-02=2、2026-11-30=0、2026-11-27=20</span></div>
+      <div class="quote warnq"><b>⚠ 风险提示：</b><span id="wrWarnTxt">当前零仓单=无交割压制，空头无需逼仓担忧；2701已临近交割月，若出现每日数十张以上的连续快速注册=现货供给压力预警信号，需盯住</span></div>
+    </div>
+
+    <div class="card card-pad reveal">
+      <div class="card-h">
+        <h3><span class="ic">🗂</span>个人数据资产 · 15 类 · 601 条</h3>
+        <span class="sub"><code>jd_backup.json</code> · 版本 n110 · 2026-12-14</span>
+      </div>
+      <div class="bk-tiles">
+        <div class="bk-tile"><div class="n">242<small>条</small></div><div class="l">交易日志</div><div class="m">journal · 56 KB</div></div>
+        <div class="bk-tile"><div class="n">250<small>条</small></div><div class="l">信号快照</div><div class="m">sigSnaps · 48 KB</div></div>
+        <div class="bk-tile"><div class="n">35<small>条</small></div><div class="l">策略台账</div><div class="m">strategies · 88 KB</div></div>
+        <div class="bk-tile"><div class="n">41<small>条</small></div><div class="l">个人案例</div><div class="m">cases · 4.7 KB</div></div>
+        <div class="bk-tile"><div class="n">33<small>条</small></div><div class="l">适宜度台账</div><div class="m">fitnessTrack · 3.3 KB</div></div>
+      </div>
+      <div class="bk-rest">
+        <span class="tag">每日三问 <code>dailyThree</code></span>
+        <span class="tag">当前合约 <code>contract</code></span>
+        <span class="tag">现货价记录 <code>spot*</code></span>
+        <span class="tag">持仓状态 <code>pos*</code></span>
+        <span class="tag">连亏计数 <code>loss*</code></span>
+      </div>
+      <div class="privacy">
+        <span class="ic">🛡</span>
+        <span>只备份到你的<b>私有 GitHub Gist</b>（<code>jd_backup.json</code>）；公开仓库通过 <code>.gitignore</code> 排除个人备份，本页也<b>不展示任何个人持仓与交易明细</b>。</span>
+      </div>
+      <div class="data-chips" style="margin-top:10px">
+        <span class="chip">备份版本 <b>n110</b></span>
+        <span class="chip">最近备份 <b>2026-12-14</b></span>
+        <span class="chip">恢复通道 <b>2 条</b>（云端 / 文件）</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= 05 修复记录 ================= -->
+<section class="sec" id="fixes">
+  <div class="sec-head">
+    <div>
+      <div class="sec-title"><span class="sec-no">05</span><h2>修复记录 · 迁移前后解决了什么</h2></div>
+      <p class="sec-desc">迁移部署前体检并落地的四项修复（n128 → n131）：两项让云端备份「写得进、拿得回」，一项对抗 GitHub 定时漂移，一项是本次迁移自身的作用域修复与地址解耦。</p>
+    </div>
+    <div class="aside">时间线：2026-12-14</div>
+  </div>
+
+  <div class="tl">
+    <div class="card tl-item reveal" style="--tc:var(--ok)">
+      <div class="tl-head"><span class="tl-ver">n128</span><h3>云端备份 HTTP 409 根治</h3><span class="date">2026-12-14 · 周一</span></div>
+      <div class="tl-body">
+        <p><b>病灶：</b>实测 GitHub Gist 是「gist 级写锁」——同一 Gist 并发 PATCH 必返 409（并发写不同文件名同样冲突）。页面备份有 4 个触发源（载入 5s / 本地变更 45s 防抖 / 切后台 / 手动），并发时自造冲突。</p>
+        <p><b>处方：</b>页内推送互斥 + 排队合并；内容指纹一致直接跳过；409 指数退避重试 4 次（800 / 1600 / 3200 / 6400ms）；仍失败先核对远端是否已是同一份数据；失败后 5 分钟自动重试（最多 3 次）。</p>
+        <p class="res"><b>效果：</b>冲突释放后立即重试即 200，不再误报「备份失败」；并结合动态自愈验证，不再凭「距上次成功 &gt;3 天」直接告警。</p>
+      </div>
+    </div>
+
+    <div class="card tl-item reveal" style="--tc:var(--blue)">
+      <div class="tl-head"><span class="tl-ver">n129</span><h3>迁移恢复双通道</h3><span class="date">2026-12-14 · 周一</span></div>
+      <div class="tl-body">
+        <p><b>病灶：</b>浏览器按网址隔离数据，换设备 / 换平台后本机没有备份 Gist 记录；旧版「从云端恢复」直接拒绝，旧备份永远拿不回。</p>
+        <p><b>处方：</b>①「从云端恢复」自动按描述搜索该令牌名下的备份 Gist，确认后认领并恢复；② 新增「⤓ 从文件恢复」离线导入 <code>jd_backup.json</code>，不依赖令牌与网络。</p>
+        <p class="res"><b>效果：</b>换网址、换手机、换平台均可一键找回 15 类个人数据；无网络也能用迁移包里的备份文件离线恢复。</p>
+      </div>
+    </div>
+
+    <div class="card tl-item reveal" style="--tc:var(--purple)">
+      <div class="tl-head"><span class="tl-ver">n130</span><h3>定时漂移根治 · 高频检查 + 幂等推送</h3><span class="date">2026-12-14 · 周一</span></div>
+      <div class="tl-body">
+        <p><b>病灶：</b>GitHub Actions 的 schedule 实测漂移 14~16 小时——12-12 三个时段全部跳过，12-13 九个时段全部被推迟到次日凌晨，「当晚更新」变成次日才到。</p>
+        <p><b>处方：</b><code>spot18-daily</code> 改为全天每 2 小时检查（UTC <code>40 */2 * * *</code>，北京 08:40 起偶数小时 40 分，12 次/天）；管线幂等，<code>PARSE_NO_CHANGE</code> / <code>WR_NO_DATA</code> / <code>WR_NO_CHANGE</code> 一律不推送。巡检加密为早高峰 5 班（北京 08:30 / 08:50 / 09:10 / 09:30 / 09:50），巡检自身也防漂移。</p>
+        <p class="res"><b>效果：</b>用频率换时效，多跑 = 多检查，绝不强行推送没有变化的数据；早高峰任一班跑通即可兜底补推。</p>
+      </div>
+    </div>
+
+    <div class="card tl-item reveal" style="--tc:var(--gold)">
+      <div class="tl-head"><span class="tl-ver">n131</span><h3>迁移部署修复 · 作用域 + 地址去硬编码</h3><span class="date">2026-12-14 · 本次迁移</span></div>
+      <div class="tl-body">
+        <p><b>① semi.html 作用域修复：</b><code>fetchRankAuto</code> / <code>scheduleRank</code> 定义在 <code>bindUI()</code> 内，顶层 <code>applyContract()</code> 却直接调用 → 启动自动跟随主力、手动切换合约都会抛 <code>ReferenceError</code>，后续渲染与全量刷新中断。按 <code>renderBasisSnap</code> 同款方式在 bindUI 末尾挂到 window；实测启动落在 JD2702，手动切 JD2701 再切回均正常。</p>
+        <p><b>② 自动化地址去硬编码：</b><code>push_spot18.js</code> / <code>wr_daily_fetch.js</code> 改为 <code>GH_REPO</code> → <code>GITHUB_REPOSITORY</code> → 原仓库三级兜底；两个工作流新增「Resolve repo &amp; Pages base」步骤并改用 <code>$GH_REPO</code> / <code>$PAGES_BASE</code>，fork 或换仓库自动适配，无需改代码。</p>
+        <p><b>③ 部署卫生：</b>新增 <code>.gitignore</code>（排除令牌、运行时产物、个人备份）、<code>.gitattributes</code>（LF 换行）、<code>.nojekyll</code> 与 <code>index.html</code> 跳转页；个人备份 <code>data/jd_backup.json</code> 确认未进入公开仓库。</p>
+        <p class="res"><b>效果：</b>迁移到独立仓库 <code>xizhenchao123/egg-system</code> 后页面与自动化均可开箱运行；原始线上仓库 <code>xizhenchao123/-</code> 原样保留、未受影响。</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="miles">
+    <span class="lbl">更早的里程碑：</span>
+    <span class="chip"><b>n76</b> 现货 18 区自动化管线</span>
+    <span class="chip"><b>n108</b> 固定模板研判置顶</span>
+    <span class="chip"><b>n109</b> 仓单快照自动化</span>
+    <span class="chip"><b>n110</b> 云端自动备份</span>
+    <span class="chip"><b>n127k</b> 云端环境变量三段兜底</span>
+    <span class="chip"><b>n127m</b> 定时加密（后由 n130 取代）</span>
+    <span class="chip gold">2026-12-14 独立仓库上线</span>
+  </div>
+</section>
+
+<!-- ================= 06 部署速查 ================= -->
+<section class="sec" id="ops">
+  <div class="sec-head">
+    <div>
+      <div class="sec-title"><span class="sec-no">06</span><h2>部署与运维速查</h2></div>
+      <p class="sec-desc">新仓库结构、当前上线状态、入口链接与换平台三步走。原线上仓库保持原样，本仓库是独立迁移实例。</p>
+    </div>
+    <div class="aside">仓库：xizhenchao123/egg-system · 分支 main</div>
+  </div>
+
+  <div class="ops-grid">
+    <div class="card card-pad reveal">
+      <div class="card-h"><h3><span class="ic">📁</span>仓库结构</h3><span class="sub">公开仓库 · 24 个文件</span></div>
+      <div class="tree">egg-system/ <span class="c">@ main</span>
+├─ <b>index.html</b>          <span class="c">→ 自动跳转 semi.html</span>
+├─ <span class="g">semi.html</span>           <span class="c">→ 系统本体 · 513 KB</span>
+├─ <span class="g">spot18.json</span>         <span class="c">→ 现货 18 区 + 历史</span>
+├─ <span class="g">wrsnap.json</span>         <span class="c">→ 仓单快照</span>
+├─ data/
+│  ├─ spot18.json       <span class="c">→ 原始备份</span>
+│  ├─ wrsnap.json       <span class="c">→ 原始备份</span>
+│  └─ <span class="r">jd_backup.json</span>    <span class="c">→ 个人备份 · 不入库</span>
+├─ automation/          <span class="c">→ 5 脚本 + 2 工作流留档</span>
+├─ .github/workflows/
+│  ├─ spot18.yml        <span class="c">→ 每 2 小时检查</span>
+│  └─ spot18_patrol.yml <span class="c">→ 早高峰 5 班巡检</span>
+├─ .nojekyll / .gitignore / .gitattributes
+└─ 迁移说明.txt</div>
+    </div>
+
+    <div class="card card-pad reveal">
+      <div class="card-h"><h3><span class="ic">🚦</span>上线状态</h3><span class="sub">3 项完成 · 3 项待办</span></div>
+      <div class="status-list">
+        <div class="st done"><span class="dot">✓</span><span><b>代码已上线</b> <code>xizhenchao123/egg-system</code>（公开 · main · 24 个文件）；原仓库 <code>xizhenchao123/-</code> 保持原样未动。</span></div>
+        <div class="st done"><span class="dot">✓</span><span><b>GitHub Pages 已启用</b>：<code>xizhenchao123.github.io/egg-system/</code> 自动跳转 <code>semi.html</code>，线上文件与本地校验一致。</span></div>
+        <div class="st done"><span class="dot">✓</span><span><b>Secret <code>GHTOKEN</code> 已配置</b>：工作流推送数据 / 令牌回写使用。</span></div>
+        <div class="st todo"><span class="dot">!</span><span><b>Secret <code>TDXTOKEN_JSON</code> 待配置</b>：通达信 refresh_token 已失效（invalid_grant），需重新授权后写入。</span></div>
+        <div class="st todo"><span class="dot">!</span><span><b>工作流文件待补传</b>：<code>.github/workflows/</code> 下 2 个文件（当前令牌缺 <code>workflow</code> 权限，需带 workflow 权限的新令牌）。</span></div>
+        <div class="st todo"><span class="dot">!</span><span><b>首次 workflow_dispatch 联调</b>：上面两项就绪后，手动触发跑通 Pipeline A + Pipeline B。</span></div>
+      </div>
+    </div>
+
+    <div class="card card-pad reveal">
+      <div class="card-h"><h3><span class="ic">🔗</span>入口与迁移</h3><span class="sub">收藏这一组就够</span></div>
+      <div class="link-list">
+        <div class="link-row"><span class="ll">线上系统</span><a href="https://xizhenchao123.github.io/egg-system/" target="_blank" rel="noopener">xizhenchao123.github.io/egg-system/</a></div>
+        <div class="link-row"><span class="ll">现货数据</span><a href="https://xizhenchao123.github.io/egg-system/spot18.json" target="_blank" rel="noopener">…/egg-system/spot18.json</a></div>
+        <div class="link-row"><span class="ll">仓单数据</span><a href="https://xizhenchao123.github.io/egg-system/wrsnap.json" target="_blank" rel="noopener">…/egg-system/wrsnap.json</a></div>
+        <div class="link-row"><span class="ll">代码仓库</span><a href="https://github.com/xizhenchao123/egg-system" target="_blank" rel="noopener">github.com/xizhenchao123/egg-system</a></div>
+      </div>
+      <div class="sub-h">换平台 / 换设备三步走</div>
+      <ol class="steps3">
+        <li><span>把 <code>semi.html</code>、<code>spot18.json</code>、<code>wrsnap.json</code> 放在同一目录（任意静态托管，或直接双击本地打开）。</span></li>
+        <li><span>打开页面 → 设置 → 云端自动备份 → <b>从云端恢复</b>（自动认领备份 Gist）；或点 <b>「⤓ 从文件恢复」</b> 离线导入 <code>data/jd_backup.json</code>。</span></li>
+        <li><span>浏览器按网址隔离数据，<b>换网址后必须恢复一次</b>；云端自动化则需在仓库配置 <code>GHTOKEN</code> 与 <code>TDXTOKEN_JSON</code> 两个 Secrets。</span></li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div class="foot-in">
+      <div class="l">
+        <b>鸡蛋半量化研判系统 · 系统全景总览</b><br>
+        迁移部署版 n131 · 数据截至 2026-12-14（现货 2026-12-13 / 仓单 2026-12-04 / 个人备份 2026-12-14）<br>
+        纯静态单文件页面：不加载外部脚本、字体与图片；不含任何令牌与个人数据明细；与数据文件同目录时自动读取最新文件刷新。
+        <div class="disclaimer">免责声明：本系统仅为盘面复盘与流程参考工具，所有输出不构成任何投资建议；数据可能延迟或缺失，据此操作风险自负。</div>
+      </div>
+      <div class="r">OVERVIEW · v2026-12-14<br>egg-system · GitHub Pages<br>本期改动 n128 → n131</div>
+    </div>
+  </div>
+</footer>
+
+<script>
+(function(){
+'use strict';
+/* 内置快照：2026-12-14 生成（来源 spot18.json / wrsnap.json / data/jd_backup.json）；同目录存在同名文件时自动读取刷新 */
+var DATA = {"spot":{"date":"2026-12-13","avg":3.757,"prev":3.742,"prevDate":"2026-12-12","updated":"2026-12-14T02:11:03.571Z","src":"通达信F9 现货18地区均价(经TDX接口)","regions":[["东台",3.56],["临渭",3.6],["卢龙",3.6],["海安",3.6],["灵璧",3.6],["新洲",3.65],["沧县",3.65],["麻城",3.65],["公主岭",3.7],["新胜",3.7],["辽中",3.7],["唐县",3.73],["伊宁",3.75],["荆州",3.8],["东莞",3.96],["广州",4.03],["成都",4.15],["官渡",4.19]],"hist":[["2022-01-01",4.323],["2022-02-05",3.75],["2022-03-07",4.058],["2022-04-06",4.564],["2022-05-06",4.881],["2022-06-05",4.294],["2022-07-05",4.161],["2022-08-04",4.91],["2022-09-03",5.803],["2022-10-03",5.308],["2022-11-02",5.979],["2022-12-02",5.481],["2023-01-01",4.559],["2023-02-07",4.375],["2023-03-09",4.752],["2023-04-08",4.559],["2023-05-08",4.557],["2023-06-07",4.209],["2023-07-07",4.038],["2023-08-06",5.173],["2023-09-05",5.495],["2023-10-05",5.027],["2023-11-04",4.442],["2023-12-04",4.617],["2024-01-03",4.298],["2024-02-02",3.983],["2024-03-11",3.732],["2024-04-10",3.327],["2024-05-10",3.611],["2024-06-09",4.028],["2024-07-09",4.464],["2024-08-08",4.669],["2024-09-07",5.144],["2024-10-07",4.503],["2024-11-06",4.554],["2024-12-06",4.645],["2025-01-05",4.426],["2025-02-12",3.256],["2025-03-14",3.283],["2025-04-13",3.292],["2025-05-13",3.284],["2025-06-12",2.702],["2025-07-12",2.731],["2025-08-11",3.104],["2025-09-10",3.486],["2025-10-10",2.977],["2025-11-09",3.079],["2025-12-09",3.072],["2026-01-08",3.236],["2026-02-07",3.381],["2026-03-17",3.218],["2026-04-16",3.839],["2026-05-16",4.439],["2026-06-15",4.96],["2026-07-15",4.73],["2026-08-14",4.947],["2026-09-13",5.179],["2026-10-13",3.973],["2026-11-12",4.134],["2026-12-12",3.742],["2026-12-13",3.757]],"years":[{"y":"2022","avg":4.838,"min":3.7,"max":6.07,"n":360},{"y":"2023","avg":4.653,"min":3.89,"max":5.63,"n":358},{"y":"2024","avg":4.186,"min":3.26,"max":5.32,"n":358},{"y":"2025","avg":3.224,"min":2.61,"max":4.5,"n":357},{"y":"2026","avg":4.165,"min":2.91,"max":5.37,"n":339}],"histN":1772,"histFrom":"2022-01-01"},"wr":{"date":"2026-12-04","total":0,"updated":"2026-12-07T09:39:24.052Z","src":"TDX F9 仓单日报（tdx_futures_deep_info 自动管线 n109）","note":"当前零仓单（近期曾有注册后注销/归零）；近5日：2026-12-04=0、2026-12-03=2、2026-12-02=2、2026-11-30=0、2026-11-27=20","warn":"当前零仓单=无交割压制，空头无需逼仓担忧；2701已临近交割月，若出现每日数十张以上的连续快速注册=现货供给压力预警信号，需盯住","series":[{"d":"2026-08-05","t":0},{"d":"2026-09-28","t":204},{"d":"2026-09-29","t":204},{"d":"2026-09-30","t":0},{"d":"2026-11-19","t":2},{"d":"2026-11-20","t":2},{"d":"2026-11-23","t":8},{"d":"2026-11-24","t":14},{"d":"2026-11-25","t":6},{"d":"2026-11-26","t":20},{"d":"2026-11-27","t":20},{"d":"2026-11-30","t":0},{"d":"2026-12-02","t":2},{"d":"2026-12-03","t":2},{"d":"2026-12-04","t":0}]},"backup":{"types":15,"records":601}};
+
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s).replace(/[&<>"']/g,function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
+function fmt(n,d){ return Number(n).toFixed(d); }
+function signed(n,d){ var v=Number(n).toFixed(d); return (n>=0?'+':'')+v; }
+
+function renderHero(){
+  var s=DATA.spot, w=DATA.wr, b=DATA.backup;
+  var d=s.avg-s.prev, pct=d/s.prev*100;
+  $('kSpot').textContent=fmt(s.avg,3);
+  $('kSpotSub').textContent=s.date+' · 较前日 '+signed(d,3)+'（'+signed(pct,2)+'%）';
+  $('kWr').textContent=w.total;
+  $('kWrSub').textContent=w.date+(w.total===0?' · 零仓单 = 无交割压制':' 张 · 关注注册变化');
+  $('kHist').textContent=Number(s.histN).toLocaleString('en-US');
+  $('kHistSub').textContent=s.histFrom+' → '+s.date+' · '+s.years.length+' 个年度';
+  $('kBackup').textContent=b.records;
+  $('kBackupSub').textContent=b.types+' 类 · 私有 Gist 自动备份';
+}
+
+function renderRegions(){
+  var s=DATA.spot, box=$('regionChart'); if(!box) return;
+  var lo=3.50, hi=4.25, avg=s.avg, regs=s.regions;
+  var min=regs[0], max=regs[regs.length-1];
+  var html='';
+  regs.forEach(function(r){
+    var v=r[1], w=Math.max(0,Math.min(100,(v-lo)/(hi-lo)*100));
+    var c=v>avg?'high':(v<avg?'low':'eq');
+    var hot=(r===min||r===max)?' hi':'';
+    var diff=v-avg;
+    html+='<div class="reg-row'+hot+'" title="'+esc(r[0])+' '+fmt(v,2)+' 元/斤 · 较全国均价 '+(diff>=0?'+':'')+fmt(diff,3)+'"><span class="rn">'+esc(r[0])+'</span><span class="rt"><span class="bar '+c+'" style="width:'+w.toFixed(2)+'%"></span></span><span class="rv">'+fmt(v,2)+'</span></div>';
+  });
+  html+='<div class="reg-overlay"><div class="avline" style="left:'+((avg-lo)/(hi-lo)*100).toFixed(2)+'%"><span class="avlab">均价 '+fmt(avg,3)+'</span></div></div>';
+  box.innerHTML=html;
+  $('chipAvg').textContent=fmt(avg,3);
+  $('chipMin').textContent=min[0]+' '+fmt(min[1],2);
+  $('chipMax').textContent=max[0]+' '+fmt(max[1],2);
+  $('chipSpread').textContent=fmt(max[1]-min[1],2);
+  var d=avg-s.prev, pct=d/s.prev*100;
+  $('chipDelta').textContent=signed(d,3)+'（'+signed(pct,2)+'%）';
+  $('spotDateTxt').textContent=s.date;
+}
+
+function renderSpark(){
+  var s=DATA.spot, box=$('sparkWrap'); if(!box) return;
+  var W=640,H=180,pl=34,pr=14,pt=14,pb=24;
+  var pts=s.hist, n=pts.length;
+  var lo=2.5, hi=6.2;
+  function xs(i){ return pl+(W-pl-pr)*(n>1?i/(n-1):0); }
+  function ys(v){ return pt+(H-pt-pb)*(1-(v-lo)/(hi-lo)); }
+  var line='';
+  for(var i=0;i<n;i++){ line+=(i?'L':'M')+xs(i).toFixed(1)+' '+ys(pts[i][1]).toFixed(1); }
+  var lastX=xs(n-1), lastY=ys(pts[n-1][1]);
+  var area=line+'L'+lastX.toFixed(1)+' '+(H-pb)+'L'+pl+' '+(H-pb)+'Z';
+  var out='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="现货均价五年走势折线图"><defs><linearGradient id="gArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0b90b" stop-opacity=".26"/><stop offset="1" stop-color="#f0b90b" stop-opacity="0"/></linearGradient></defs>';
+  [2.5,3.5,4.5,5.5].forEach(function(g){
+    var y=ys(g).toFixed(1);
+    out+='<line x1="'+pl+'" y1="'+y+'" x2="'+(W-pr)+'" y2="'+y+'" stroke="#1c2333" stroke-dasharray="3 4"/><text x="'+(pl-6)+'" y="'+(Number(y)+3.5).toFixed(1)+'" text-anchor="end" font-size="10" fill="#5a6b85" font-family="ui-monospace,Consolas,monospace">'+g.toFixed(1)+'</text>';
+  });
+  s.years.forEach(function(yr){
+    var t=new Date(yr.y+'-01-01').getTime(), best=0, bd=1e18;
+    for(var k=0;k<n;k++){ var dd=Math.abs(new Date(pts[k][0]).getTime()-t); if(dd<bd){ bd=dd; best=k; } }
+    var x=Math.min(Math.max(xs(best),pl+14),W-pr-14);
+    out+='<text x="'+x.toFixed(1)+'" y="'+(H-6)+'" text-anchor="middle" font-size="10" fill="#5a6b85" font-family="ui-monospace,Consolas,monospace">'+yr.y+'</text>';
+  });
+  out+='<path d="'+area+'" fill="url(#gArea)"/>';
+  out+='<path d="'+line+'" fill="none" stroke="#f0b90b" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+  for(var j=0;j<n;j++){
+    out+='<circle cx="'+xs(j).toFixed(1)+'" cy="'+ys(pts[j][1]).toFixed(1)+'" r="1.9" fill="#f0b90b" opacity=".5"/>';
+    out+='<circle cx="'+xs(j).toFixed(1)+'" cy="'+ys(pts[j][1]).toFixed(1)+'" r="7" fill="transparent"><title>'+pts[j][0]+' · '+fmt(pts[j][1],3)+' 元/斤</title></circle>';
+  }
+  out+='<circle cx="'+lastX.toFixed(1)+'" cy="'+lastY.toFixed(1)+'" r="9" fill="rgba(240,185,11,.16)"/><circle cx="'+lastX.toFixed(1)+'" cy="'+lastY.toFixed(1)+'" r="4" fill="#f0b90b" stroke="#0b0e14" stroke-width="2"/>';
+  out+='<text x="'+(lastX-4).toFixed(1)+'" y="'+(lastY-11).toFixed(1)+'" text-anchor="end" font-size="11.5" font-weight="700" fill="#f0b90b" font-family="ui-monospace,Consolas,monospace">'+fmt(pts[n-1][1],3)+'</text>';
+  out+='</svg>';
+  box.innerHTML=out;
+  $('histNTxt').textContent=Number(s.histN).toLocaleString('en-US');
+  $('yearTiles').innerHTML=s.years.map(function(yr){
+    return '<div class="yr" title="'+yr.y+' 年：均价 '+fmt(yr.avg,3)+' 元/斤，区间 '+fmt(yr.min,2)+'–'+fmt(yr.max,2)+'，样本 '+yr.n+' 天"><div class="y">'+yr.y+'</div><div class="a">'+fmt(yr.avg,3)+'</div><div class="r">'+fmt(yr.min,2)+'–'+fmt(yr.max,2)+'</div></div>';
+  }).join('');
+}
+
+function renderWr(){
+  var w=DATA.wr, box=$('wrChart'); if(!box) return;
+  var arr=w.series, n=arr.length, last=n-1, max=0, idxMax=0;
+  arr.forEach(function(o,i){ if(o.t>max){ max=o.t; idxMax=i; } });
+  var root=Math.sqrt(max||1);
+  var shown={}; shown[0]=1; shown[last]=1; shown[idxMax]=1;
+  var mid=Math.round((idxMax+last)/2);
+  if(mid-idxMax>=3 && last-mid>=3) shown[mid]=1;
+  var html='';
+  arr.forEach(function(o,i){
+    var h=o.t>0?Math.max(2.5,86*Math.sqrt(o.t)/root):0.8;
+    var c='wr-col'+(o.t===0?' zero':'')+((o.t===max&&max>0)?' spike':'')+(i===last?' last':'');
+    var lab=(o.t>=8||i===last)?String(o.t):'';
+    html+='<div class="'+c+'" title="'+o.d+' · '+o.t+' 张"><span class="v">'+lab+'</span><span class="b" style="height:'+h.toFixed(1)+'%"></span>'+(shown[i]?'<span class="d show">'+o.d.slice(5)+'</span>':'')+'</div>';
+  });
+  box.innerHTML=html;
+  $('wrNowTxt').textContent=w.total+' 张';
+  $('wrDateTxt').textContent=w.date;
+  $('wrNTxt').textContent=n+' 期';
+  $('wrNoteTxt').textContent=w.note;
+  $('wrWarnTxt').textContent=w.warn;
+  if($('wrPeakTxt')) $('wrPeakTxt').textContent=max+' 张';
+  if($('wrPeakDate')) $('wrPeakDate').textContent=arr[idxMax].d;
+}
+
+function refreshLive(){
+  if(typeof fetch!=='function') return;
+  function getJson(name){
+    return fetch(name+'?v='+Date.now(),{cache:'no-store'}).then(function(r){ return r.ok?r.json():null; }).catch(function(){ return null; });
+  }
+  Promise.all([getJson('spot18.json'),getJson('wrsnap.json')]).then(function(res){
+    var sp=res[0], wr=res[1], changed=false, notes=[];
+    if(sp && sp.date && typeof sp.avg==='number' && sp.regions && sp.hist && sp.hist.length>10){
+      var hist=sp.hist, step=Math.max(1,Math.round(hist.length/60)), pts=[];
+      for(var i=0;i<hist.length;i+=step) pts.push([hist[i].d,hist[i].avg]);
+      pts.push([hist[hist.length-1].d,hist[hist.length-1].avg]);
+      var by={};
+      hist.forEach(function(p){ var y=p.d.slice(0,4); (by[y]=by[y]||[]).push(p.avg); });
+      var years=Object.keys(by).sort().map(function(y){
+        var a=by[y];
+        return {y:y,avg:+(a.reduce(function(x,v){return x+v;},0)/a.length).toFixed(3),min:+Math.min.apply(null,a).toFixed(2),max:+Math.max.apply(null,a).toFixed(2),n:a.length};
+      });
+      DATA.spot={date:sp.date,avg:sp.avg,prev:hist[hist.length-2]?hist[hist.length-2].avg:sp.avg,prevDate:hist[hist.length-2]?hist[hist.length-2].d:'',updated:sp.updated||'',src:sp.src||'',regions:Object.keys(sp.regions).map(function(k){ return [k,sp.regions[k]]; }).sort(function(a,b){ return a[1]-b[1]; }),hist:pts,years:years,histN:hist.length,histFrom:hist[0].d};
+      changed=true; notes.push('spot18 '+sp.date);
+    }
+    if(wr && wr.date && typeof wr.total==='number' && Array.isArray(wr.series) && wr.series.length){
+      DATA.wr={date:wr.date,total:wr.total,updated:wr.updated||'',src:wr.src||'',note:wr.note||'',warn:wr.warn||'',series:wr.series.slice().reverse().map(function(o){ return {d:o.d,t:o.t}; })};
+      changed=true; notes.push('wrsnap '+wr.date);
+    }
+    if(changed){
+      renderHero(); renderRegions(); renderSpark(); renderWr();
+      var f=$('dataFresh');
+      if(f){ f.textContent='已同步同目录数据文件 · '+notes.join(' / '); f.className='tag ok'; }
+    }
+  }).catch(function(){});
+}
+
+/* 滚动出现动画 */
+function showAllReveal(){ var its=document.querySelectorAll('.reveal'); for(var i=0;i<its.length;i++) its[i].classList.add('in'); }
+function initReveal(){
+  var items=[].slice.call(document.querySelectorAll('.reveal'));
+  if(!window.innerWidth){ items.forEach(function(el){ el.classList.add('in'); }); return; }
+  var ticking=false;
+  function check(){
+    ticking=false;
+    var vh=window.innerHeight||document.documentElement.clientHeight||800;
+    for(var i=items.length-1;i>=0;i--){
+      var el=items[i], b=el.getBoundingClientRect();
+      if(b.top<vh*0.95 && b.bottom>-40){ el.classList.add('in'); items.splice(i,1); }
+    }
+  }
+  function onScroll(){ if(!ticking && items.length){ ticking=true; setTimeout(check,30); } }
+  window.addEventListener('scroll',onScroll,{passive:true});
+  window.addEventListener('resize',onScroll);
+  window.addEventListener('beforeprint',showAllReveal);
+  check();
+}
+
+/* 导航高亮 */
+function initSpy(){
+  var links=[].slice.call(document.querySelectorAll('#navLinks a'));
+  if(!links.length) return;
+  var secs=links.map(function(a){ return document.querySelector(a.getAttribute('href')); });
+  function spy(){
+    var y=(window.pageYOffset||document.documentElement.scrollTop)+96, cur=-1;
+    secs.forEach(function(s,i){ if(s && s.offsetTop<=y) cur=i; });
+    links.forEach(function(a,i){ a.classList.toggle('active', i===cur); });
+  }
+  window.addEventListener('scroll',spy,{passive:true});
+  window.addEventListener('resize',spy);
+  spy();
+}
+
+renderHero();
+renderRegions();
+renderSpark();
+renderWr();
+initReveal();
+initSpy();
+refreshLive();
+})();
+</script>
+</body>
+</html>
