@@ -2249,6 +2249,7 @@ async function rolloverToNext(){
     S.bars={m5:[],h1:[],d:[]}; S.m1=[]; S.A=null; S.recap=null; S.dom=null;
     S.emTick=null; S.emLimit=null;   /* n64f修复#9: 清旧合约残留tick与停板价 */
     S.oiSlots=null;   /* n101: 清旧合约5m持仓槽——槽只带day不带合约，残留会让新合约当日bar被旧合约OI回填，仓差/暂定总纲/逆转提醒全部误读 */
+    if(window._autoSnap){ window._autoSnap.rank=null; window._autoSnap.rankDate=null; window._autoSnap.rankErr=null; }   /* 评审P2-15：换月清旧合约的自动排行/发布日，防新合约页面继续展示旧合约多空数据、增量探测被旧日期污染 */
     S.gen=(S.gen||0)+1;   /* n89: 代际+1，旧合约在途异步响应写回一律作废 */
     try{
       const log=JSON.parse(LS.get('rollLog','[]'))||[];
@@ -2256,6 +2257,8 @@ async function rolloverToNext(){
       LS.set('rollLog',log.slice(-20));   /* n64f修复#6: 去掉外层 stringify（LS.set 内部已序列化，双重序列化导致读出字符串） */
     }catch(e){}
     $('contract').value=nx;
+    if(window.fetchRankAuto) window.fetchRankAuto();   /* 评审P2-15：换月后立即重抓新合约排行（原未调用，要等下一拍定时才换） */
+    if(window.scheduleRank) window.scheduleRank();
     await fullCycle();
   }finally{ S.busy.switch=false; }
   /* ④ 趋势锚一致性检查：新合约日线就位后重算 */
@@ -2290,6 +2293,7 @@ async function applyContract(v){
       S.bars={m5:[],h1:[],d:[]}; S.m1=[]; S.A=null; S.recap=null; S.dom=null;
       S.emTick=null; S.emLimit=null;   /* 清旧合约残留tick与停板价（n64f修复#9 同款） */
       S.oiSlots=null;   /* n101: 同 rolloverToNext——清旧合约5m持仓槽，防新合约OI回填被旧合约槽污染 */
+      if(window._autoSnap){ window._autoSnap.rank=null; window._autoSnap.rankDate=null; window._autoSnap.rankErr=null; }   /* 评审P2-15：切合约清旧合约排行缓存（原未清：fetchRankAuto 失败/发布前会继续展示旧合约排行的占OI） */
       S.gen=(S.gen||0)+1;   /* n89: 代际+1，旧合约在途异步响应写回一律作废 */
       $('contract').value=v;
       fetchRankAuto(); scheduleRank();   /* n73 同款：换合约立即重抓排行 */
@@ -2733,6 +2737,9 @@ function detectFalseBreak(m5, levels, atr5){
   const out=[]; if(!m5.length) return out;
   const avgV = arr => { const s=arr.slice(-40); return s.reduce((x,b)=>x+b.v,0)/Math.max(1,s.length); };
   const n=m5.length, st=Math.max(0,n-50);
+  /* 评审P0-4 去重：levels 里相邻关键位往往只差几个点，同一根K线可能同时刺破多个 level 被重复 push，
+     导致「假突破≥3次」一票否决被单根K线放大触发；同一根K线同一方向只记一次 */
+  const seenFB=new Set();
   for(const L of levels){
     if(L==null) continue;
     for(let i=st;i<n;i++){
@@ -2741,12 +2748,12 @@ function detectFalseBreak(m5, levels, atr5){
       if(b.h>L+1 && b.c<L && z<1.2){
         let back=true;
         for(let k=i+1;k<Math.min(n,i+5);k++) if(m5[k].c>L){ back=false; break; }
-        if(back) out.push({type:'诱多假突破',level:L,t:b.t,volz:z});
+        if(back && !seenFB.has('U|'+b.t)){ seenFB.add('U|'+b.t); out.push({type:'诱多假突破',level:L,t:b.t,volz:z}); }
       }
       if(b.l<L-1 && b.c>L && z<1.2){
         let back=true;
         for(let k=i+1;k<Math.min(n,i+5);k++) if(m5[k].c<L){ back=false; break; }
-        if(back) out.push({type:'诱空假突破',level:L,t:b.t,volz:z});
+        if(back && !seenFB.has('D|'+b.t)){ seenFB.add('D|'+b.t); out.push({type:'诱空假突破',level:L,t:b.t,volz:z}); }
       }
     }
   }
@@ -2782,12 +2789,14 @@ function detectValidBreak(m5, levels, atr5){
 function detectProbes(m5, levels){
   const out={upN:0,dnN:0,heavyN:0,note:''}; if(!m5.length) return out;
   const n=m5.length;
+  /* 评审P0-4 去重：同一根K线跨多个相邻 level 只计一次（原实现一到 `heavyN>=2` 即一票否决，单根影线刺穿两个价位就会被双计） */
+  const upSeen=new Set(), dnSeen=new Set(), hvSeen=new Set();
   for(const L of levels){
     if(L==null) continue;
     for(let i=Math.max(0,n-50);i<n;i++){
       const b=m5[i], z=volZ(m5,i);
-      if(b.h>L && b.c<=L){ out.upN++; if(z>=1.5){ out.heavyN++; if(!out.note) out.note='巨量上刺'+L.toFixed(0)+'后收回('+fmtT(b.t)+')'; } }
-      if(b.l<L && b.c>=L){ out.dnN++; if(z>=1.5){ out.heavyN++; if(!out.note) out.note='巨量下探'+L.toFixed(0)+'后收回('+fmtT(b.t)+')'; } }
+      if(b.h>L && b.c<=L && !upSeen.has(b.t)){ upSeen.add(b.t); out.upN++; if(z>=1.5 && !hvSeen.has(b.t)){ hvSeen.add(b.t); out.heavyN++; if(!out.note) out.note='巨量上刺'+L.toFixed(0)+'后收回('+fmtT(b.t)+')'; } }
+      if(b.l<L && b.c>=L && !dnSeen.has(b.t)){ dnSeen.add(b.t); out.dnN++; if(z>=1.5 && !hvSeen.has(b.t)){ hvSeen.add(b.t); out.heavyN++; if(!out.note) out.note='巨量下探'+L.toFixed(0)+'后收回('+fmtT(b.t)+')'; } }
     }
   }
   return out;
@@ -3078,8 +3087,9 @@ function analyze(){
   const lv=keyLevels(d,price,atrD);
   A.res=lv.res; A.sup=lv.sup;
   A.pos=positionInRange(price, A.sup[0]?A.sup[0].price:null, A.res[0]?A.res[0].price:null);
-  const h1Lows=swH.filter(s=>!s.high);
-  A.structIntact = h1Lows.length? price>h1Lows[h1Lows.length-1].price-0.5*atr5 : false;
+  const h1Lows=swH.filter(s=>!s.high), h1Highs=swH.filter(s=>s.high);
+  A.structIntact = h1Lows.length? price>h1Lows[h1Lows.length-1].price-0.5*atr5 : false;   /* 多头结构：守住近端1h摆动低点 */
+  A.structIntactDn = h1Highs.length? price<h1Highs[h1Highs.length-1].price+0.5*atr5 : false;   /* 评审P0-2 对称：被压制在近端1h摆动高点下方=空头结构完好 */
   A.patterns=detectPatterns(m5,atr5);
   const lvAll=[A.res[0]&&A.res[0].price, A.res[1]&&A.res[1].price, A.sup[0]&&A.sup[0].price, A.sup[1]&&A.sup[1].price, live.prevSettle].filter(x=>x!=null);
   A.falseBreaks=detectFalseBreak(m5,lvAll,atr5);
@@ -3098,8 +3108,9 @@ function analyze(){
   /* ---- ① 趋势结构 ---- */
   {
     let s=0;
-    s += A.d.trend.trend==='up'?8 : A.d.trend.trend==='down'?2 : 5;
-    s += A.h1.trend.trend==='range'?4 : (A.h1.trend.trend===A.d.trend.trend?6:3);
+    const _dt=A.d.trend.trend;   /* 评审P0-2：分项按日线趋势镜像计分（原 up8/down2、RSI、位置、结构分全部只认多头） */
+    s += _dt==='up'?8 : _dt==='down'?8 : 5;
+    s += A.h1.trend.trend==='range'?4 : (A.h1.trend.trend===_dt?6:3);
     /* 多周期冲突校验打分（跨周期矛盾要在分数上体现，不能只文字写出来）：
      * 严重冲突：日线有方向（up/down）而1小时明确反向 → 一票否决档冲突，扣7分；
      * 轻度冲突：1小时震荡或5分钟短线方向与日线相反 → 扣3分 */
@@ -3112,30 +3123,38 @@ function analyze(){
       A.crossNotes.push('1小时震荡与日线'+tname(A.d.trend.trend)+'方向不匹配（趋势结构票 −3）');
     }
     const r=A.d.rsi==null?50:A.d.rsi;
-    s += (r>=50&&r<65)?5 : (r>=65&&r<75)?4 : (r>=40&&r<50)?4 : r>=75?3 : (r>=30?2:1);
-    s += A.pos==='中间'?4 : A.pos==='靠近支撑'?5 : 2;
-    s += A.structIntact?2:0;
+    const rEff=_dt==='down' ? (100-r) : r;   /* 下跌趋势用镜像RSI（RSI 35~50=空头动量健康），与多头口径严格对称 */
+    s += (rEff>=50&&rEff<65)?5 : (rEff>=65&&rEff<75)?4 : (rEff>=40&&rEff<50)?4 : rEff>=75?3 : (rEff>=30?2:1);
+    if(A.pos==='中间') s+=4;
+    else if(_dt==='up') s+=(A.pos==='靠近支撑'?5:2);
+    else if(_dt==='down') s+=(A.pos==='靠近压力'?5:2);
+    else s+=5;   /* 震荡市：靠近支撑/压力均为区间沿，高抛低吸等效机会 */
+    s += (_dt==='down'?A.structIntactDn:A.structIntact)?2:0;
     A.scoreTrend=clamp(Math.round(s),0,25);
   }
   /* ---- ② 量仓资金 ---- */
   {
     let s=0;
+    const _dtv=A.d.trend.trend;   /* 评审P0-2：量仓票按日线方向镜像（原量比/仓差/尾盘只在 dayUp 时给高分） */
     const vr=live.volRatio;
     if(vr!=null){
-      if(vr>=1.5) s+= dayUp?7:4;
-      else if(vr>=1.0) s+= dayUp?6:3;
-      else if(vr>=0.7) s+= dayUp?4:2;
+      if(vr>=1.5) s+=7;            /* 放量本身是事实，不再乘以当日涨跌方向 */
+      else if(vr>=1.0) s+=6;
+      else if(vr>=0.7) s+=4;
       else s+=2;
     } else s+=3;
-    s += (upV>=dnV)?4:2;
+    /* 5日量能方向：与日线趋势同向放量得4、反向2、震荡3（原 upV>=dnV?4:2 恒偏多） */
+    s += _dtv==='range' ? 3 : (((_dtv==='up'&&upV>=dnV)||(_dtv==='down'&&dnV>upV)) ? 4 : 2);
     const oid=live.oiDelta;
-    if(oid!=null) s += oid>0 ? (dayUp?6:4) : (dayUp?5:2);
+    if(oid!=null) s += oid>0 ? 6 : 5;   /* 增仓6/减仓5：与当日涨跌解耦（原 down 日增仓仅4、减仓仅2） */
     else s+=3;
     const tail=m5.slice(-6);
-    const tailUp = tail.length>=3 && tail[tail.length-1].c>=tail[0].o && !A.wy.effortNoResult;
-    s += tailUp?4:2;
+    const _tailDir=tail.length>=3 ? (tail[tail.length-1].c>=tail[0].o?1:-1) : 0;
+    const _refDir=_dtv==='down'?-1:1;
+    const tailOK = tail.length>=3 && _tailDir===_refDir && !A.wy.effortNoResult;
+    s += tailOK?4:2;
     s += A.wy.effortNoResult?0:3;
-    if(dayUp && oid!=null && live.dayVol && oid < live.dayVol*0.004) s-=2;  // 增仓远小于成交量→回补特征
+    if(oid!=null && live.dayVol && oid < live.dayVol*0.004) s-=2;  // 仓差远小于成交量→回补/平仓特征（涨跌对称）
     A.scoreVol=clamp(Math.round(s),0,25);
   }
   /* ---- ③ 现货基本面 ---- */
@@ -3145,14 +3164,18 @@ function analyze(){
     if(!A.spotMissing){
       const chg = sy>0 ? (st-sy)/sy*100 : null;
       let s=0;
-      s += chg==null?5 : chg>0.5?8 : chg>0?6 : chg>-1?5 : chg>-3?3 : 1;
+      /* 评审P0-2：现货变动按幅度计分（方向中性——涨0.6%与跌0.6%同为强信号，方向归属交 fuFundamental 与方向锚）；原写法涨8跌1结构性偏多 */
+      const achg = chg==null ? null : Math.abs(chg);
+      s += achg==null?5 : achg>0.5?8 : achg>0?6 : 5;
       const basis = st*1000 - price;           // 元/500千克
       const bp = basis/price*100;
       A.basis=basis; A.basisPct=bp; A.spotChgPct=chg;
-      const bsc=bp>25?8 : bp>10?6 : bp>0?4 : 2;
+      /* 基差按幅度计分：深贴水(利多)与深升水(利空)对称，原 bp<=0 一律2分 */
+      const abp=Math.abs(bp);
+      const bsc=abp>25?8 : abp>10?6 : abp>0?4 : 2;
       A.basisScore=bsc;                        // 基差分（自动计算，无需人工改分）
       s += bsc;
-      s += seasonBonus();
+      /* 评审P0-2：seasonBonus 为公历固定区间（对农历节日年年漂移）且只偏多 → 不再计入打分，仅保留在基本面定性提示中 */
       s += Number(S.spot.bias)||0;
       A.scoreSpot=clamp(Math.round(s),0,25);
   } else A.scoreSpot=null; /* n91：现货未录入不再保底12分——scoreSpot 置 null（N/A 不计分），总分按其余三项/75 归一化百分制（总分计算处），renderPanels 按 A.spotMissing 提示补录 */
@@ -3195,6 +3218,7 @@ function analyze(){
     if(pr.heavyN>=1) push('巨量刺破', 3, '近50根出现'+pr.heavyN+'次巨量影线刺过关键位又收回'+(pr.note?'（'+pr.note+'）':'')+'：扫止损/诱单特征，关键位不可信');
     else if((pr.upN+pr.dnN)>=3) push('频繁刺破', 1, '关键位被影线刺破又收回×'+(pr.upN+pr.dnN)+'次（上'+pr.upN+'/下'+pr.dnN+'）：价位反复争夺，突破信号可信度打折');
     if(!A.spotMissing && A.spotChgPct!=null && A.spotChgPct<-2 && dayUp) push('期现背离', 3, '现货单日跌'+A.spotChgPct.toFixed(1)+'%而期货收涨');
+    else if(!A.spotMissing && A.spotChgPct!=null && A.spotChgPct>2 && !dayUp) push('期现背离', 3, '现货单日涨+'+A.spotChgPct.toFixed(1)+'%而期货收跌（评审P0-2：涨/跌双向对称监测）');
     if(A.crossConflict===2) push('多周期严重冲突', 4, A.crossNotes[0]+'，风险项再扣4分（跨周期双扣：趋势−7＋异动−4）');
     else if(A.crossConflict===1) push('多周期轻度冲突', 1, A.crossNotes[0]+'，风险项再扣1分（跨周期双扣：趋势−3＋异动−1）');
     if(A.res[0] && live.dayH>0 && (A.res[0].price-live.dayH)<0.3*atrD && price<live.dayH-0.2*atrD) push('压力带滞涨', 2, '盘中逼近压力后回落');
@@ -3324,11 +3348,16 @@ function mtfFilter(A){
   const p=m1Pulse();
   A.m1p=p;
   const m1dir = p.sig&&p.sig.indexOf('偏多')>=0?'up':(p.sig&&p.sig.indexOf('偏空')>=0?'down':'range');
-  A.mtf={ d:dt, h1:ht, m5:m5dir, m1:m1dir };
-  if(dt==='range') return { pass:false, why:'日线为震荡（高低点反复、无方向）：按框架判定震荡市，直接减少开仓机会、不追单、优先观望' };
-  if(ht!==dt&&(ht==='range'||ht!==dt)) return { pass:false, why:'1小时方向（'+tname(ht)+'）与日线（'+tname(dt)+'）不一致：大小周期矛盾，标记观望，不做逆势单' };
-  if(m5dir!=='range'&&m5dir!==dt) return { pass:false, why:'5分钟短线方向（'+tname(m5dir)+'）与日线趋势（'+tname(dt)+'）相反：小周期信号未与大周期共振，不追逆势单' };
-  return { pass:true, why:'日线'+tname(dt)+'、1小时同向、5分钟'+(m5dir==='range'?'回调中':'同向')+'，多周期一致' };
+  /* 评审P0-1 重大修复：原 gradeABCD 读的是 A.mtf.pass，而 A.mtf 只有 {d,h1,m5,m1} 从未写入 pass/why
+     → mtf.pass 恒为 undefined，A/B 级从未可能产生（永远落入 !mtf.pass 分支 C）。现把 pass/why 同步写进 A.mtf，
+     并把同一个结果对象挂到 A.mtfRes 供评级/鹰眼共用；同时去掉原 `ht!==dt&&(ht==='range'||ht!==dt)` 的冗余条件 */
+  let res;
+  if(dt==='range') res={ pass:false, why:'日线为震荡（高低点反复、无方向）：按框架判定震荡市，直接减少开仓机会、不追单、优先观望' };
+  else if(ht!==dt) res={ pass:false, why:'1小时方向（'+tname(ht)+'）与日线（'+tname(dt)+'）不一致：大小周期矛盾，标记观望，不做逆势单' };
+  else if(m5dir!=='range'&&m5dir!==dt) res={ pass:false, why:'5分钟短线方向（'+tname(m5dir)+'）与日线趋势（'+tname(dt)+'）相反：小周期信号未与大周期共振，不追逆势单' };
+  else res={ pass:true, why:'日线'+tname(dt)+'、1小时同向、5分钟'+(m5dir==='range'?'回调中':'同向')+'，多周期一致' };
+  A.mtf={ d:dt, h1:ht, m5:m5dir, m1:m1dir, pass:res.pass, why:res.why };
+  return res;
 }
 function tname(t){ return t==='up'?'上涨':(t==='down'?'下跌':'震荡'); }
 
@@ -3346,15 +3375,24 @@ function rrCalc(A){
   const longRR  = (price<res&&price>=sup) ? (res-price)/Math.max(price-stopL, stopW*0.5) : 0;
   const shortRR = (price>sup&&price<=res) ? (price-sup)/Math.max(stopS-price, stopW*0.5) : 0;
   out.longRR=clamp(longRR,0,9); out.shortRR=clamp(shortRR,0,9);
-  out.rr=Math.max(out.longRR,out.shortRR);
-  const isLong=out.longRR>=out.shortRR;
+  /* 评审P0-1 方向一致性：以日线趋势为方向锚，只允许顺势一侧计入 rr/pass/三价位；
+     逆势侧 RR 仍保留在 longRR/shortRR 供对照展示，但绝不作为「达标/适合做多(空)」的依据。
+     原实现直接取 max(longRR,shortRR)：下跌趋势中价格贴近支撑时反而给出「适合做多」、
+     上涨趋势中价格贴近压力时给出「适合做空」，与多周期校验/基本面/方向总纲自相矛盾 */
+  const _trend=A.d&&A.d.trend?A.d.trend.trend:'range';
+  const _anchor=_trend==='up'?'多':(_trend==='down'?'空':null);
+  const _bestSide=out.longRR>=out.shortRR?'多':'空';
+  const isLong=_anchor?(_anchor==='多'):(_bestSide==='多');
+  out.anchor=_anchor; out.sideBlocked=!!_anchor&&_bestSide!==_anchor; out.bestSide=_bestSide;
+  out.rr=isLong?out.longRR:out.shortRR;
   out.side=isLong?'多':'空';
   out.entry=price;
   out.stop =isLong? stopL : stopS; /* n92: 与rr分母同源，展示三价位可复算 */
   out.target=isLong? res : sup;
   out.pass=out.rr>=1.2;
   out.edge=out.rr>=1.15&&out.rr<1.25; /* n92: 贴线缓冲带（1.2±0.05）——边界区结论不硬翻转，展示层标注贴线/边界（评审采纳：避免同一信号在相邻价位给出相反执行指令） */
-  out.note='按'+(isLong?'多':'空')+'向评估：入场'+price.toFixed(0)+' → 止损'+out.stop.toFixed(0)+' → 目标'+out.target.toFixed(0)+'，盈亏比≈'+out.rr.toFixed(2)+'R'+(out.rr>=1.25?'（≥1.2R达标）':(out.pass?'（≥1.2R达标·贴线）':(out.edge?'（1.15~1.2R 边界区·贴线不达标——价格一跳即翻转，谨慎对待）':'（<1.2R，位置/空间不划算，不推荐开仓）')));
+  const _blkTxt=out.sideBlocked?('（逆日线方向的'+out.bestSide+'向RR≈'+(out.bestSide==='多'?out.longRR:out.shortRR).toFixed(2)+'R不计入：方向锚=日线'+tname(_trend)+'）'):'';
+  out.note='按'+out.side+'向评估（方向锚：'+(_anchor?'日线'+tname(_trend):'日线震荡·区间双向')+'）：入场'+price.toFixed(0)+' → 止损'+out.stop.toFixed(0)+' → 目标'+out.target.toFixed(0)+'，盈亏比≈'+out.rr.toFixed(2)+'R'+(out.rr>=1.25?'（≥1.2R达标）':(out.pass?'（≥1.2R达标·贴线）':(out.edge?'（1.15~1.2R 边界区·贴线不达标——价格一跳即翻转，谨慎对待）':'（<1.2R，位置/空间不划算，不推荐开仓）')))+_blkTxt;
   return out;
 }
 
@@ -3688,18 +3726,34 @@ function gradeABCD(A){
   /* D：触发风控 → 禁止开仓（D 级同样给出候选交易参数，仅做观察参考） */
   if(A.veto.length){ g.grade='D'; g.why.push('触发一票否决风控（'+A.veto[0]+'），禁止开仓'); g.rrRef=rrCalc(A); return g; }
   if(S.losses&&S.losses.n>=3){ g.grade='D'; g.why.push('当日连亏已达'+S.losses.n+'笔：按纪律暂停开仓，强制进入复盘模式，不允许新建单子'); g.rrRef=rrCalc(A); return g; }
-  const mtf=A.mtf, rr=rrCalc(A), fu=A.fu||fuFundamental(A);
+  /* 评审P0-1：原读 A.mtf.pass —— A.mtf 不含 pass 字段（pass 只在 mtfFilter 返回值里），评级永远落入 C 且 why 里 push(undefined)；
+     改读 A.mtfRes（mtfFilter 返回值，A.mtf.pass 已同步写入作双保险） */
+  const mtf=(A.mtfRes&&typeof A.mtfRes.pass==='boolean')?A.mtfRes:(A.mtf||{}), rr=rrCalc(A), fu=A.fu||fuFundamental(A);
+  const trendSide=A.mtf&&A.mtf.d==='up'?'多':(A.mtf&&A.mtf.d==='down'?'空':null);   /* 日线趋势方向锚 */
   A.rr=rr;
-  const resCount=[mtf.pass, rr.pass, fu.verdict==='利多'||fu.verdict==='利空', A.wy.behavior!=='--'&&A.wy.behavior!=='派发'&&A.wy.behavior!=='砸盘'].filter(Boolean).length;
+  /* 评审P0-1/P0-2：四票全部做方向一致性校验——
+     ①多周期校验 pass（日线↔1小时同向，pass 时趋势必有方向）
+     ②顺势盈亏比达标（方向 = 日线趋势方向，rrCalc 已锁方向锚）
+     ③基本面方向与趋势同向（有明确利多/利空且不逆日线）
+     ④量仓行为与趋势同向（wyckoff 真实取值：吸筹倾向/拉升行为=偏多，派发倾向/砸盘行为=偏空；
+        原判断写的 '派发'/'砸盘' 字符串根本不存在，过滤从未生效，且'横盘整理/空头回补/多头离场'也被计票） */
+  const rrOK=rr.pass&&(!trendSide||rr.side===trendSide);
+  const fuDir=fu.verdict==='利多'?'多':(fu.verdict==='利空'?'空':null);
+  const fuOK=!!fuDir;
+  const fuTicket=fuOK&&(!trendSide||fuDir===trendSide);
+  const beh=A.wy&&A.wy.behavior?A.wy.behavior:'--';
+  const behBull=beh==='拉升行为'||beh==='吸筹倾向', behBear=beh==='砸盘行为'||beh==='派发倾向';
+  const volTicket=trendSide?(trendSide==='多'?behBull:behBear):(behBull||behBear);
+  const resCount=[!!mtf.pass, rrOK, fuTicket, volTicket].filter(Boolean).length;
   const aligned = fu.align&&fu.align.indexOf('共振')>=0;
-  if(mtf.pass&&rr.pass&&(fu.verdict==='利多'||fu.verdict==='利空')&&resCount>=4){
-    g.grade='A'; g.why.push('多周期共振＋量仓确认＋基本面配合（'+fu.verdict+'）＋盈亏比'+rr.rr.toFixed(1)+'R达标：优质机会，仍由人工决策');
-  } else if(mtf.pass&&rr.pass&&resCount>=3){
-    g.grade='B'; g.why.push('多周期一致＋盈亏比达标，但'+(aligned?'':'基本面方向与盘面尚待确认或')+'量仓确认不完全：可轻仓试单，严格执行止损');
+  if(mtf.pass&&rrOK&&fuOK&&fuTicket&&resCount>=4){
+    g.grade='A'; g.why.push('多周期共振＋量仓确认（'+beh+'）＋基本面配合（'+fu.verdict+'）＋'+rr.side+'向盈亏比'+rr.rr.toFixed(1)+'R达标：优质机会，仍由人工决策');
+  } else if(mtf.pass&&rrOK&&resCount>=3){
+    g.grade='B'; g.why.push('多周期一致＋'+rr.side+'向盈亏比达标，但'+(fuOK&&!fuTicket?'基本面方向（'+fu.verdict+'）与盘面相反/':(aligned?'':'基本面方向与盘面尚待确认或'))+'量仓确认不完全：可轻仓试单，严格执行止损');
   } else if(!mtf.pass){
-    g.grade='C'; g.why.push(mtf.why);
+    g.grade='C'; g.why.push(mtf.why||'多周期校验未通过');
     if(!rr.pass) g.why.push(rr.note);
-  } else if(!rr.pass){
+  } else if(!rrOK){
     g.grade='C'; g.why.push('位置或入场空间不理想：'+rr.note);
   } else {
     g.grade='C'; g.why.push('基本面与量仓信号模棱两可，按框架尽量放弃');
@@ -4289,7 +4343,7 @@ function renderPanels(){
   $('shiBody').innerHTML=
    `<b>【势】</b>日线：<span class="hl">${tTxt(A.d.trend)}${dSub}</span>；60分钟：<span class="hl">${tTxt(A.h1.trend)}${hSub}</span>；5分钟：${A.m5.rsi!=null?`RSI ${A.m5.rsi.toFixed(1)}<span style="color:var(--dim)">（${rsiTxt(A.m5.rsi)}）</span>`:'--'}。<br>`+
    `<b>【位】</b>当前价 <b class="num hl">${L.price.toFixed(0)}</b> 处于 <b>${A.pos}</b>（支${A.sup[0]?A.sup[0].price.toFixed(0):'--'} ~ 压${A.res[0]?A.res[0].price.toFixed(0):'--'} 区间${A.res[0]&&A.sup[0]?(function(){const d=A.res[0].price-A.sup[0].price;return isFinite(d)&&d!==0?(((L.price-A.sup[0].price)/d*100)):0;})().toFixed(0)+'% 处':'，数据不足'}）。<br>`+
-   `<b>【态】</b>${A.patterns.length?A.patterns.map(p=>esc(p.name)+(p.note?'（'+esc(p.note)+'）':'')).join('、'):'常规结构'}；${A.structIntact?'短线低点结构完好':'短线结构破坏'}${A.falseBreaks.length?`；<span style="color:var(--risk)">出现${A.falseBreaks.length}次假突破（${A.falseBreaks.map(x=>x.type.slice(0,2)+'@'+fmtT(x.t)).join('、')}）</span>`:''}${A.validBreaks.length?`；<span style="color:var(--ok)">${A.validBreaks.length}个关键位突破已确认</span>（收盘站稳·近50根5m≈1个交易日窗口，含昨日尾盘）`:''}${(A.validBreaks||[]).filter(v=>v.pending).length?`；<span style="color:var(--warn)">${A.validBreaks.filter(v=>v.pending).length}个待确认（防抖中）</span>`:''}${(A.probes&&(A.probes.upN+A.probes.dnN))?`；影线刺破×${A.probes.upN+A.probes.dnN}（盘中刺破不算突破）`:''}。`;
+   `<b>【态】</b>${A.patterns.length?A.patterns.map(p=>esc(p.name)+(p.note?'（'+esc(p.note)+'）':'')).join('、'):'常规结构'}；${(A.d.trend.trend==='down'?A.structIntactDn:A.structIntact)?(A.d.trend.trend==='down'?'短线高点结构完好（空头结构未破）':'短线低点结构完好'):'短线结构破坏'}${A.falseBreaks.length?`；<span style="color:var(--risk)">出现${A.falseBreaks.length}次假突破（${A.falseBreaks.map(x=>x.type.slice(0,2)+'@'+fmtT(x.t)).join('、')}）</span>`:''}${A.validBreaks.length?`；<span style="color:var(--ok)">${A.validBreaks.length}个关键位突破已确认</span>（收盘站稳·近50根5m≈1个交易日窗口，含昨日尾盘）`:''}${(A.validBreaks||[]).filter(v=>v.pending).length?`；<span style="color:var(--warn)">${A.validBreaks.filter(v=>v.pending).length}个待确认（防抖中）</span>`:''}${(A.probes&&(A.probes.upN+A.probes.dnN))?`；影线刺破×${A.probes.upN+A.probes.dnN}（盘中刺破不算突破）`:''}。`;
   /* 关键价位 */
   let lv='';
   (A.res||[]).slice(0,2).forEach((r,i)=>{ lv+=`<div class="lvlrow"><span><span class="lv" style="color:var(--res)">压力${i+1}</span>${r.n>1?`（${r.n}个波段点聚类）`:''}</span><b class="num">${r.price.toFixed(0)}</b></div>`; });
@@ -4370,7 +4424,7 @@ function renderPanels(){
     $('gbGrade').style.color=grC[gr]||'var(--dim)';
     $('gbVeto').innerHTML = A.veto.length
       ? `<b style="color:var(--risk)">⛔ 一票否决已触发（${A.veto.length}项）</b>：硬阻断，优先级高于打分，总分已按 ×0.65 折算并封顶 45 分，不视为交易机会。<br><span style="color:var(--risk)">${A.veto[0]}${A.veto.length>1?' 等':''}</span>`
-      : `<b style="color:var(--ok)">✔ 未触发一票否决</b>${A.riskFlags.length?`（另有异动风险提示 ${A.riskFlags.length} 项，见风险提示卡片）`:''}。评级规则：A≥80 · B≥65 · C≥45 · D&lt;45。`;
+      : `<b style="color:var(--ok)">✔ 未触发一票否决</b>${A.riskFlags.length?`（另有异动风险提示 ${A.riskFlags.length} 项，见风险提示卡片）`:''}。评级规则（条件链判定，总分仅作参考、不决定评级）：A＝多周期同向＋顺势盈亏比达标＋基本面同向＋量仓行为确认（四票齐全）；B＝多周期同向＋顺势盈亏比达标且四票中≥3；C＝条件不全；D＝触发一票否决或当日连亏≥3笔。`;
     /* n2 一句话行情结论：拼接评级+首要否决项/定性，直接给出可读结论 */
     {
       const ol=$('gbOneLiner');
@@ -4390,7 +4444,7 @@ function renderPanels(){
   const st=parseFloat(S.spot.today);
   if(st>0){
     const basis=st*1000-L.price, bp=basis/L.price*100;
-    $('basisbox').innerHTML=`现货 <b class="num">${st.toFixed(2)}</b> 元/斤 → 折盘 <b class="num">${(st*1000).toFixed(0)}</b> 元/500kg；基差 = 现货−期货 = <b class="num" style="color:${basis>=0?'var(--ok)':'var(--warn)'}">${basis.toFixed(0)}</b>（${bp.toFixed(1)}%${basis>=0?'，期货贴水':'，期货升水'}）${A.spotChgPct!=null?`；现货日环比 <b class="num" style="color:${A.spotChgPct>=0?'var(--up)':'var(--dn)'}">${A.spotChgPct>0?'+':''}${A.spotChgPct.toFixed(2)}%</b>`:''}。<br>基差分（自动）：&nbsp;<b class="num" style="color:var(--purple)">+${A.basisScore!=null?A.basisScore:'--'} / 25 项内</b>（贴水≥25%→8分；≥10%→6分；>0→4分；其余→2分）${A.scoreSpot!=null?`，③现货基本面当前 <b class="num">${A.scoreSpot}/25</b>`:''}${(!S.spot.date||S.spot.date<bjStr(new Date(S.bars.d[S.bars.d.length-1].t)))?`<br><b style="color:var(--warn)">⚠ 现货数据日 ${S.spot.date||'未知'}（过期）——基差/环比为估值慢变量，非今日方向，方向总纲现货票已自动弃权（n122）</b>`:''}。方向修正（bias）仍为人工项，其余全部自动计算。`;
+    $('basisbox').innerHTML=`现货 <b class="num">${st.toFixed(2)}</b> 元/斤 → 折盘 <b class="num">${(st*1000).toFixed(0)}</b> 元/500kg；基差 = 现货−期货 = <b class="num" style="color:${basis>=0?'var(--ok)':'var(--warn)'}">${basis.toFixed(0)}</b>（${bp.toFixed(1)}%${basis>=0?'，期货贴水':'，期货升水'}）${A.spotChgPct!=null?`；现货日环比 <b class="num" style="color:${A.spotChgPct>=0?'var(--up)':'var(--dn)'}">${A.spotChgPct>0?'+':''}${A.spotChgPct.toFixed(2)}%</b>`:''}。<br>基差分（自动）：&nbsp;<b class="num" style="color:var(--purple)">+${A.basisScore!=null?A.basisScore:'--'} / 25 项内</b>（|基差率|≥25%→8分；≥10%→6分；有基差→4分；=0→2分，贴水/升水按幅度对称计分）${A.scoreSpot!=null?`，③现货基本面当前 <b class="num">${A.scoreSpot}/25</b>`:''}${(!S.spot.date||S.spot.date<bjStr(new Date(S.bars.d[S.bars.d.length-1].t)))?`<br><b style="color:var(--warn)">⚠ 现货数据日 ${S.spot.date||'未知'}（过期）——基差/环比为估值慢变量，非今日方向，方向总纲现货票已自动弃权（n122）</b>`:''}。方向修正（bias）仍为人工项，其余全部自动计算。`;
   }
   /* 风险提示 */
   $('risktag').textContent=A.veto.length?'⛔ 一票否决':'正常';
@@ -4555,7 +4609,7 @@ function renderEagle(){
   if(candBlock){
     candHtml=`<span style="color:var(--risk)">⛔ ${vetoList.length?'一票否决生效':((S.losses&&S.losses.n>=3)?'当日连亏'+S.losses.n+'笔，纪律锁仓':'机会等级 D：风险/位置不达标')}——候选入场/止损/目标参数不生成（红线：不视为交易机会、不给可执行价位，仅供复盘观察）。</span>`;
   } else if(R&&R.entry!=null&&R.stop!=null&&R.target!=null){
-    candHtml=`候选入场区间：<b class="num">${R.entry.toFixed(0)}</b>；参考止损：<b class="num">${R.stop.toFixed(0)}</b>；第一目标：<b class="num">${R.target.toFixed(0)}</b>；预估盈亏比 R：<b class="num">${R.rr.toFixed(2)}</b><br><span style="color:var(--faint)">参数为量化参考位，是否开仓与实际执行由人工决定。</span>`;
+    candHtml=`<b>${R.side}向</b>候选入场区间：<b class="num">${R.entry.toFixed(0)}</b>；参考止损：<b class="num">${R.stop.toFixed(0)}</b>；第一目标：<b class="num">${R.target.toFixed(0)}</b>；预估盈亏比 R：<b class="num">${R.rr.toFixed(2)}</b><br><span style="color:var(--faint)">方向已按日线趋势锚锁定（${R.anchor?('日线'+tname(R.anchor==='多'?'up':'down')):'日线震荡·区间双向'}${R.sideBlocked?'；逆日线的另一侧RR更高但不计入':''}）。参数为量化参考位，是否开仓与实际执行由人工决定。</span>`;
   } else candHtml='<span style="color:var(--dim)">支撑压力区间不完整，候选交易参数暂无法计算。</span>';
   /* 9. 关键支撑/压力价位 */
   const resTop=(A.res||[]).slice(0,2).map(r=>r.price.toFixed(0)).join(' / ')||'--';
@@ -4987,10 +5041,10 @@ function renderStrategyInner(){
   if(R){
     const t2=R.entry+2*(R.target-R.entry);   /* 第二目标：等距延伸（纯展示换算） */
     const supP=A.sup[0]?A.sup[0].price:null, resP=A.res[0]?A.res[0].price:null;
-    rows.push(`<tr><td><b>推荐入场区间</b></td><td>参考入场 <b class="num" style="color:var(--gold)">${R.entry.toFixed(0)}</b>（现价附近${R.side==='多'?'，回踩支撑不破再确认':'，反抽压力受阻再确认'}）${supP!=null&&resP!=null?`<br><span style="color:var(--faint)">操作区间参照：支撑 <b class="num" style="color:var(--sup)">${supP.toFixed(0)}</b> ~ 压力 <b class="num" style="color:var(--res)">${resP.toFixed(0)}</b></span>`:''}</td></tr>`);
+    rows.push(`<tr><td><b>推荐入场区间</b></td><td><b>${R.side}向</b>　参考入场 <b class="num" style="color:var(--gold)">${R.entry.toFixed(0)}</b>（现价附近${R.side==='多'?'，回踩支撑不破再确认':'，反抽压力受阻再确认'}）${supP!=null&&resP!=null?`<br><span style="color:var(--faint)">操作区间参照：支撑 <b class="num" style="color:var(--sup)">${supP.toFixed(0)}</b> ~ 压力 <b class="num" style="color:var(--res)">${resP.toFixed(0)}</b></span>`:''}</td></tr>`);
     rows.push(`<tr><td><b>止损价格</b></td><td><b class="num" style="color:var(--risk)">${R.stop.toFixed(0)}</b>　<span style="color:var(--faint)">${R.side==='多'?'支撑下方':'压力上方'}留 0.3×ATR 缓冲（ATR日≈${(A.d.atr||50).toFixed(0)}）</span></td></tr>`);
     rows.push(`<tr><td><b>止盈目标</b></td><td>第一目标 <b class="num" style="color:var(--ok)">${R.target.toFixed(0)}</b>（${R.side==='多'?'压力位':'支撑位'}）；第二目标 <b class="num" style="color:var(--ok)">${t2.toFixed(0)}</b>（等距延伸，步长=入场→第一目标距离 ${Math.abs(R.target-R.entry).toFixed(0)} 点）</td></tr>`);
-    rows.push(`<tr><td><b>预估盈亏比</b></td><td><b class="num">${R.rr!=null?R.rr.toFixed(2):'--'}R</b>${R.pass?(R.edge?'　<span style="color:var(--gold)">≥1.2R 达标（贴线）</span>':'　<span style="color:var(--ok)">≥1.2R 达标</span>'):(R.edge?'　<span style="color:var(--gold)">1.15~1.2R 边界区（贴线，一跳即翻转）</span>':'　<span style="color:var(--risk)">&lt;1.2R，位置/空间不划算，不推荐开仓</span>')}</td></tr>`);
+    rows.push(`<tr><td><b>预估盈亏比</b></td><td><b class="num">${R.rr!=null?R.rr.toFixed(2):'--'}R</b>${R.pass?(R.edge?'　<span style="color:var(--gold)">≥1.2R 达标（贴线）</span>':'　<span style="color:var(--ok)">≥1.2R 达标</span>'):(R.edge?'　<span style="color:var(--gold)">1.15~1.2R 边界区（贴线，一跳即翻转）</span>':'　<span style="color:var(--risk)">&lt;1.2R，位置/空间不划算，不推荐开仓</span>')}${R.anchor?`　<span style="color:var(--faint)">（${R.side}向为顺势一侧；方向锚=日线${tname(R.anchor==='多'?'up':'down')}${R.sideBlocked?'，逆势侧'+R.bestSide+'向RR更高但不计入':''}）</span>`:''}</td></tr>`);
   }else{
     rows.push(`<tr><td><b>交易参数</b></td><td><span style="color:var(--dim)">支撑压力区间不完整，入场/止损/目标暂无法计算。</span></td></tr>`);
   }
@@ -5083,6 +5137,7 @@ function renderStrategyInner(){
         else posTxt='0%（D级观察）';
         const rec={
           day:S.recap.day, ts:Date.now(), total:A.total, grade:gr, vetos:A.veto.slice(0,3),
+          side:R&&R.side?R.side:null,   /* 评审P0-1：存档带上方向（原记录只存价位不存方向，复盘时分不清多空） */
           qual:side, qualNote:qualNote,
           entry:R?+R.entry.toFixed(0):null, stop:R?+R.stop.toFixed(0):null,
           t1:R?+R.target.toFixed(0):null, t2:R?+(R.entry+2*(R.target-R.entry)).toFixed(0):null,
@@ -5111,7 +5166,7 @@ function renderStrategyInner(){
       const rows=list.slice().reverse().map(r=>{
         const gc=r.grade==='A'?'var(--ok)':(r.grade==='B'?'var(--gold)':(r.grade==='C'?'var(--txt)':'var(--risk)'));
         const vt=r.vetos&&r.vetos.length?`　<span style="color:var(--risk);font-size:10px">⛔ ${esc(r.vetos[0])}</span>`:'';
-        const px=r.entry!=null?`　<span style="color:var(--faint)">入 ${r.entry} / 损 ${r.stop} / 目标 ${r.t1}→${r.t2} / ${(r.rr!=null?r.rr:'--')}R</span>`:'';
+        const px=r.entry!=null?`　<span style="color:var(--faint)">${r.side?esc(r.side)+'向 ':''}入 ${r.entry} / 损 ${r.stop} / 目标 ${r.t1}→${r.t2} / ${(r.rr!=null?r.rr:'--')}R</span>`:'';
         return `<tr><td style="white-space:nowrap"><b class="num">${esc(r.day)}</b></td>`+
           `<td style="white-space:nowrap">评级 <b style="color:${gc}">${esc(r.grade)}</b>（${r.total} 分）</td>`+
           `<td>${esc(r.qual)}${vt}</td>`+
@@ -5990,11 +6045,12 @@ function bindUI(){
         _pfEl.innerHTML='<br>🥚 养殖利润窗口：现货 <b>'+spotShow.toFixed(2)+'</b> − 成本线 <b>'+_eggc.toFixed(2)+'</b> = 斤蛋利润 <b style="color:'+(_ep>0.3?'var(--up)':(_ep>=0?'var(--gold)':'var(--dn)'))+'">'+(_ep>0?'+':'')+_ep.toFixed(2)+'</b> 元/斤（'+_epTxt+'；成本线=配置常数口径非实时饲料报价，仅供给预期状态标注）';
       }else{ _pfEl.innerHTML=''; }
     }
-    if(wr){ /* n109: 仓单自动源——wrsnap.json（TDX F9 仓单日报管线每日17:30自动推送）优先，失败回退硬编码快照；过期末更新仅在有仓单时告警 */
+    if(wr){ /* n109: 仓单自动源——wrsnap.json（TDX F9 仓单日报管线每日17:30自动推送）优先，失败回退硬编码快照；
+       评审P2-15：去掉 total>0 限制——原「零仓单常态不算陈旧」导致零仓单期停更永远不告警，仓单链断了也无人知 */
     const WA=window._wrsnapAuto||null;
     const W=(WA&&!WA.err)?WA:WRSNAP;
     const _wd2=Math.floor((bj() - new Date(W.date+'T15:00:00+08:00'))/86400000);
-    wr.innerHTML=(WA&&WA.err?('<b style="color:var(--warn)">⚠ 仓单自动源: '+WA.err+'，已回退快照</b>　'):(WA?'<b style="color:var(--ok)">⚡自动</b>　':''))+((_wd2>=2&&W.total>0)?'<b style="color:var(--warn)">⚠ 仓单快照已'+_wd2+'天未更新</b>　':'')+'🏷 注册仓单 <b>'+W.total+'</b> 张（'+W.note+'）· '+W.warn+'　<span style="color:var(--faint)">快照 '+W.date+'，DCE厂库标准仓单</span>'; }
+    wr.innerHTML=(WA&&WA.err?('<b style="color:var(--warn)">⚠ 仓单自动源: '+WA.err+'，已回退快照</b>　'):(WA?'<b style="color:var(--ok)">⚡自动</b>　':''))+((_wd2>=2)?'<b style="color:var(--warn)">⚠ 仓单快照已'+_wd2+'天未更新</b>　':'')+'🏷 注册仓单 <b>'+W.total+'</b> 张（'+W.note+'）· '+W.warn+'　<span style="color:var(--faint)">快照 '+W.date+'，DCE厂库标准仓单</span>'; }
     const rk=$('rankSnapTxt');
     if(rk){
       const oi=(S.live&&S.live.oi!=null)?S.live.oi:null;
@@ -6005,8 +6061,10 @@ function bindUI(){
       /* n71: 自动抓取优先——_autoSnap.rank 有值则覆盖 RANKSNAP 展示（带⚡标识），失败回退硬编码快照 */
       const AR=_autoSnap&&_autoSnap.rank?_autoSnap.rank:null;
       const aRdate=AR?_autoSnap.rankDate:RANKSNAP.date;
+      /* 评审P2-15：原 stale 判断只在 !AR（回退硬编码快照）时生效——自动源抓取成功后如果数据源本身停更（东财没新数据），永远不告警；现对自动源同样按日期算陈旧 */
+      const aRage=Math.floor((bj() - new Date(aRdate+'T15:00:00+08:00'))/86400000);
       const aRlong=AR?AR.long20:RANKSNAP.long20, aRshort=AR?AR.short20:RANKSNAP.short20, aRnet=AR?AR.netShort:RANKSNAP.netShort, aRvol=AR?AR.vol20:RANKSNAP.vol20;
-      const aRsameC=S.contract===(AR?S.contract:RANKSNAP.contract);
+      const aRsameC=S.contract===(AR?(AR.contract||''):RANKSNAP.contract);   /* 评审：原 AR?S.contract 恒等→恒 true，换月/旧合约自动源仍算占OI；现比对自动源记录的真实合约 */
       const rankPending=(aRlong===0&&aRshort===0&&aRvol===0);
       const netAbs2=Math.abs(aRnet), netTxt2=aRnet===0?'净仓持平':((aRnet>0?'净空 +':'净多 -')+netAbs2), netCls2=aRnet>0?'var(--dn)':(aRnet<0?'var(--up)':'var(--faint)');
       const aRhead='🏦 官方持仓排名前20'+(AR?'（⚡自动）':'（'+RANKSNAP.contract+'）')+'，'+aRdate+'：多 <b>'+aRlong+'</b> / 空 <b>'+aRshort+'</b> / <b style="color:'+netCls2+'">'+netTxt2+'</b>'
@@ -6015,7 +6073,7 @@ function bindUI(){
         ?aRhead+'　<b style="color:var(--warn)">⏳ F9 排行待补</b>'
         :aRhead;
       const aRnote=AR?('<b style="color:var(--ok)">⚡'+AR.top+'</b>　'+AR.note):('　'+RANKSNAP.top+'　· '+RANKSNAP.note);
-      rk.innerHTML=(_rd2>=2&&!AR?'<b style="color:var(--warn)">⚠ 排名快照已'+_rd2+'天未更新</b>　':'')
+      rk.innerHTML=((aRage>=2)?'<b style="color:var(--warn)">⚠ '+(AR?'排名自动源':'排名快照')+'已'+aRage+'天未更新</b>　':'')
         +rankHead+aRnote
         +(_autoSnap&&_autoSnap.rankErr?('　<b style="color:var(--warn)">⚠ 自动抓取: '+_autoSnap.rankErr+'，已回退快照</b>'):'')
         +'　<span style="color:var(--faint)">'+(AR?'东财镜像·大商所口径':'快照 '+RANKSNAP.date+'，交易所排行（F9）')+'</span>';
@@ -6066,7 +6124,7 @@ function bindUI(){
       if(got&&c0===S.contract){   /* n73: 仅当合约未变时写入 */
         const t=got.t,p=got.p;
         const ld=t.LONG_POSITION-p.LONG_POSITION, sd=t.SHORT_POSITION-p.SHORT_POSITION;
-        _autoSnap.rank={long20:t.LONG_POSITION,short20:t.SHORT_POSITION,netShort:sd,vol20:t.VOLUME,
+        _autoSnap.rank={contract:c,long20:t.LONG_POSITION,short20:t.SHORT_POSITION,netShort:sd,vol20:t.VOLUME,
           longDelta:ld,shortDelta:sd,netDelta:ld-sd,   /* n77: n9主力资金模块改自动源复用——增减直接由本日−上日自算带出 */
           top:'⚡东财镜像自动抓取：多头增 '+(ld>=0?'+':'')+ld+' / 空头增 '+(sd>=0?'+':'')+sd+'（本日−上日自算；上日 多'+p.LONG_POSITION+'/空'+p.SHORT_POSITION+'）',   /* n75: 弃接口LP_CHANGE/SP_CHANGE字段——实测11-18接口给-2184/-2091，本日-上日自算-2912/-4081，偏差约700手不可信；netShort同步改自算口径。n73的增减带符号修法保留 */
           note:'自动源 RPT_FUTU_DAILYPOSITION（大商所盘后排名口径），每日收盘后自动更新，不再人工录入'};
@@ -6168,10 +6226,13 @@ function bindUI(){
   fetchF9Spot18(); fetchWrsnapAuto();
   fetchRankAuto(); fetchSpotAuto(); scheduleRank();
   setInterval(()=>fetchSpotAuto(),60*60000);   /* 批发价每小时兜底一拍（内部24h缓存，新鲜期零请求） */
+  /* 评审P2-15：此前 fetchF9Spot18/fetchWrsnapAuto 只在启动时跑一次（内部1小时缓存形同虚设），页面挂机整天也拿不到云端新推的 spot18/wrsnap；
+     现每20分钟补抓一拍（命中1小时缓存时零请求），回前台也立即补抓 */
+  setInterval(()=>{ fetchF9Spot18(); fetchWrsnapAuto(); }, 20*60000);
   /* n72: 排行触发器——回前台立即补抓（换合约触发已合并至上方 #contract 主监听器） */
   document.addEventListener('visibilitychange',()=>{
     if(document.visibilityState==='visible'){
-      rankTick(); fetchSpotAuto();   /* 后台挂起期间定时器被钳制，回前台立即补抓对齐行情 */
+      rankTick(); fetchSpotAuto(); fetchF9Spot18(); fetchWrsnapAuto();   /* 后台挂起期间定时器被钳制，回前台立即补抓对齐行情 */
       scheduleRank();
     }
   });

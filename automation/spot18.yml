@@ -10,10 +10,14 @@ on:
   schedule:
     - cron: '40 */2 * * *'
   workflow_dispatch: {}
+# n133(评审P1-9)：并发锁——每日管线与巡检重推/人工触发可能重叠执行并撞 Contents API sha（409/422）；排队不取消，逐次跑完
+concurrency:
+  group: spot18-daily
+  cancel-in-progress: false
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -72,8 +76,9 @@ jobs:
           from nacl import encoding, public
           t = os.environ['GH_TOKEN']
           repo = os.environ.get('GH_REPO') or os.environ['GITHUB_REPOSITORY']   # n131: 当前仓库自适应
-          new = open('.tdx_token.json', 'rb').read()
-          if not new.strip(): raise SystemExit(0)
+          try: new = open('.tdx_token.json', 'rb').read()
+          except FileNotFoundError: new = b''
+          if not new.strip(): print('NO_TOKEN_TO_WRITEBACK'); raise SystemExit(0)
           req = urllib.request.Request(f'https://api.github.com/repos/{repo}/actions/secrets/public-key',
               headers={'Authorization': 'Bearer ' + t, 'Accept': 'application/vnd.github+json'})
           pk = json.load(urllib.request.urlopen(req))
@@ -85,7 +90,6 @@ jobs:
           urllib.request.urlopen(req)
           print('SECRET_WRITEBACK OK')
           PY
-        continue-on-error: true
 
       - name: Summary — 显式判定真实结局（防假绿）
         if: always()
@@ -93,6 +97,8 @@ jobs:
           echo '===== PIPELINE SUMMARY ====='
           echo "PipelineA spot18 outcome: ${{ steps.pipeA.outcome }}"
           echo "PipelineB wr outcome: ${{ steps.pipeB.outcome }}"
+          echo "Writeback token outcome: ${{ steps.writeback.outcome }}"
           test '${{ steps.pipeA.outcome }}' = 'failure' && exit 1
           test '${{ steps.pipeB.outcome }}' = 'failure' && exit 1
+          test '${{ steps.writeback.outcome }}' = 'failure' && exit 1
           echo '===== END ====='

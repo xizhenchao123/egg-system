@@ -32,17 +32,25 @@ function putReq(sha,payload){
   });
 }
 (async()=>{
-  const pre=await getReq();
-  const sha=(pre.code===200&&pre.j)?pre.j.sha:null;
-  console.log('PRE code='+pre.code,'sha='+(sha?sha.slice(0,8):'新文件'));
-  if(sha){
-    /* 已存在同名文件：校验线上日期，防止旧数据覆盖新数据 */
-    const old=Buffer.from(pre.j.content,'base64').toString('utf8');
-    try{ const oj=JSON.parse(old); console.log('线上已有 date='+oj.date,'updated='+oj.updated); }catch(e){}
+  let put=null;
+  for(let attempt=0;attempt<4;attempt++){
+    const pre=await getReq();
+    const sha=(pre.code===200&&pre.j)?pre.j.sha:null;
+    if(attempt===0){
+      console.log('PRE code='+pre.code,'sha='+(sha?sha.slice(0,8):'新文件'));
+      if(sha){
+        /* 已存在同名文件：校验线上日期，防止旧数据覆盖新数据 */
+        const old=Buffer.from(pre.j.content,'base64').toString('utf8');
+        try{ const oj=JSON.parse(old); console.log('线上已有 date='+oj.date,'updated='+oj.updated); }catch(e){}
+      }
+    }
+    const body={message:'n76: F9现货18区均价自动化数据 '+j.date+'（TDX f9_commodity_future_spot_price_table 同源，18区明细 AVG='+j.avg+' 元/斤；11-17口径对照=人工F9录入4.148 一致可信）',content:data.toString('base64'),branch:BRANCH};
+    if(sha) body.sha=sha;
+    put=await putReq(sha,JSON.stringify(body));
+    /* 评审P1-9：409/422=并发提交撞 sha（workflow 与巡检重推/人工提交可能同时落盘）——重取最新 sha 后重试，最多4次 */
+    if(put.code===409||put.code===422){ console.log('PUT_CONFLICT code='+put.code+' 第'+(attempt+1)+'次，重取sha后重试'); await new Promise(r=>setTimeout(r,1200+attempt*800)); continue; }
+    break;
   }
-  const body={message:'n76: F9现货18区均价自动化数据 '+j.date+'（TDX f9_commodity_future_spot_price_table 同源，18区明细 AVG='+j.avg+' 元/斤；11-17口径对照=人工F9录入4.148 一致可信）',content:data.toString('base64'),branch:BRANCH};
-  if(sha) body.sha=sha;
-  const put=await putReq(sha,JSON.stringify(body));
   if(put.code!==200&&put.code!==201){ console.log('PUT_FAIL',put.code,put.j&&put.j.message); process.exit(1); }
   console.log('PUT OK commit='+(put.j.commit.sha||'').slice(0,8));
   for(let i=0;i<12;i++){

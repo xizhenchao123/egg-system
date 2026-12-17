@@ -1,6 +1,8 @@
 /* n76 管线脚本：TDX MCP deep_info 输出文件 → spot18_data.json
    用法：node parse_spot18.js [mcp输出文件路径]（默认上次会话的文件；每日任务须传本次新落盘文件）
-   日期自动取 price_table 内最大 trade_date；当日区数<10 视为无有效数据退出（exit 2），防过期覆盖 */
+   日期自动取 price_table 内最大 trade_date；当日区数<10 视为无有效数据退出（exit 2），防过期覆盖
+   退出码（评审P1-8）：0=已写出或 NO_CHANGE（benign）；2=无表/无行/区数不足（真异常）；
+                      3=STALE_INPUT（TDX 源日期早于线上=源回退/缓存旧值，benign skip，调用方按正常跳过处理，不再当红灯） */
 const fs=require('fs');
 const IN=process.argv[2]||'c:/Users/警长大人/.trae-cn/work/.trae/mcp-output/44eb9bec-7eb0-44e5-ac02-4adb224237e6.txt';
 /* n127k: OUT 三段兜底 SPOT18_OUT → SPOT18_WORK/spot18_data.json → 本机默认（云端 Pipeline A 曾经 PARSE_FAILED 根因：只认 SPOT18_OUT） */
@@ -48,6 +50,6 @@ console.log('hist days='+histArr.length+' last3='+JSON.stringify(histArr.slice(-
    n126: 基准文件缺失（云端首次跑/预置失败）不再崩——old=null 时跳过去重判定，按新数据处理 */
 let old=null; try{ old=JSON.parse(fs.readFileSync(OUT,'utf8')); }catch(e){ console.log('OLD_BASE_MISSING'); }
 if(old&&old.date===date&&old.avg===avg){ console.log('NO_CHANGE date='+date+' avg='+avg+'（线上已是最新，无需推送）'); process.exit(0); }
-if(old&&date<old.date){ console.log('STALE_INPUT date='+date+' < 线上 '+old.date+'，拒绝覆盖'); process.exit(2); }
+if(old&&date<old.date){ console.log('STALE_INPUT date='+date+' < 线上 '+old.date+'，拒绝覆盖（评审P1-8：源数据回退属 benign，exit 3 交调用方按跳过处理）'); process.exit(3); }
 fs.writeFileSync(OUT,JSON.stringify({date,avg,regions:reg,hist:histArr,src:'通达信F9 现货18地区均价(经TDX接口)',updated:new Date().toISOString()},null,0));
 console.log('WROTE spot18_data.json date='+date+' avg='+avg+' (prev '+old.date+'='+old.avg+')');

@@ -10,7 +10,8 @@
    用法：node spot18_oauth_fetch.js   （需禁用沙箱联网）
    输出：TOKEN_CACHE_HIT / TOKEN_REFRESH_OK / NEED_INTERACTIVE_AUTH / AUTH_URL_READY /
         AUTH_URL <url> / WROTE_SOURCE <path> / PARSE <line> / PUSH <line> / FINAL <line>
-   退出码：0 成功(推送或无变化) / 2 超时或授权失败 / 4 取数失败 / 5 推送失败 */
+   退出码：0 成功(推送/无变化/STALE_SKIP) / 2 授权失败或解析无有效数据 / 4 取数失败 / 5 推送失败
+   n133(评审P1-8/P1-11)：①QUERY 去 JD2701 硬编码（换月后不再锁死单合约）；②STALE_INPUT 认作 benign skip（exit 0）；③patrolLog 时间戳改真北京时间 */
 const http = require('http');
 const https = require('https');
 const crypto = require('crypto');
@@ -23,7 +24,7 @@ const OUTDIR = path.join(WORK, '.trae', 'mcp-output');
 const CLIENT_ID = 'client_bq9J42xID6xaJsOmpmrVaw';
 const REDIRECT = 'http://127.0.0.1:8765/cb';
 const SCOPE = 'mcp.read mcp.write';
-const QUERY = 'JD2701 鸡蛋现货价格与基差：现货18地区均价明细及全国均价（现货价格表与基差历史）';
+const QUERY = 'JD 鸡蛋现货价格与基差：现货18地区均价明细及全国均价（现货价格表与基差历史）';   /* 评审P1-11：去 JD2701 硬编码——2409/2611 等换月后旧合约号只是查询噪声，去掉合约号按品种取表 */
 const QUERY2 = 'JD 现货价格与基差走势（基差历史与全国均价）';
 const PORT = 8765;
 
@@ -35,7 +36,8 @@ const KIND = process.env.SPOT18_KIND || (process.env.SPOT18_WORK ? 'cloud' : 'ma
 function patrolLog(finish, detail, extra){
   if (process.env.SPOT18_WORK) return;   /* 云端不写本地日志 */
   try {
-    const line = { ts: new Date().toISOString().replace('T',' ').slice(0,19)+'+08:00', kind: KIND, finish: finish, detail: detail };
+    /* 评审P1-8：时间戳原为 UTC 字符串硬拼 '+08:00'（差 8 小时）→ 先 +8h 再取 ISO 日期时间 */
+    const line = { ts: new Date(Date.now() + 8 * 3600000).toISOString().replace('T',' ').slice(0,19)+'+08:00', kind: KIND, finish: finish, detail: detail };
     if (extra && typeof extra === 'object') Object.assign(line, extra);
     fs.appendFileSync(PATROL_LOG, JSON.stringify(line)+'\n', 'utf8');
   } catch(e) { /* 留痕失败不影响主流程 */ }
@@ -202,6 +204,9 @@ async function acquireToken() {
   if (!src2) console.log('WARN_BASIS_FETCH_FAILED 基差表未取到 spot_log 基差将留空');
 
   const p = runScript('parse_spot18.js', [src]);
+  /* 评审P1-8：STALE_INPUT（TDX 源日期早于线上=源回退/缓存旧值）属 benign 情形——此前 parse 以 exit 2 退出被这里当 PARSE_FAILED 把整个 workflow 染红；
+     现单独识别（parse exit 3 或输出含 STALE_INPUT）按正常跳过 exit 0；其余非 0 才算真 PARSE_FAILED */
+  if (p.code === 3 || (p.out && p.out.indexOf('STALE_INPUT') >= 0)) { patrolLog('STALE_SKIP', '源数据早于线上，保留线上数据不推送', { spot18: 'STALE_SKIP' }); console.log('FINAL STALE_SKIP（源数据早于线上，保留线上数据，不推送）'); process.exit(0); }
   if (p.code === 2) { patrolLog('NO_CHANGE', 'PARSE_NO_CHANGE 线上已最新无需推送', { spot18: 'NO_CHANGE' }); console.log('FINAL ABORT_PARSE（无有效新数据，未推送）'); process.exit(2); }
   if (p.code !== 0) { patrolLog('PARSE_FAILED', 'parse_spot18 退出码=' + p.code, { spot18: 'FAIL' }); console.log('FINAL PARSE_FAILED'); process.exit(2); }
   if (p.out.indexOf('NO_CHANGE') >= 0) { patrolLog('NO_CHANGE', '线上已最新，解析脚本判定无新数据', { spot18: 'NO_CHANGE' }); console.log('FINAL NO_CHANGE（线上已最新，无需推送）'); process.exit(0); }

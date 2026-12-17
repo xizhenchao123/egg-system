@@ -16,8 +16,9 @@ const OWNER = _GH_REPO[0], REPO = _GH_REPO[1] || '-', BRANCH = process.env.GH_BR
 /* n131: Pages 校验地址——PAGES_BASE 可显式覆盖（自定义域名），默认按 GitHub Pages 规则由 owner/repo 推导 */
 const PAGES_BASE = (process.env.PAGES_BASE || ('https://' + OWNER + '.github.io/' + (REPO === OWNER + '.github.io' ? '' : REPO + '/'))).replace(/\/+$/, '');
 const GH_TOKEN = process.env.GITHUB_TOKEN;
-const QUERY = 'JD2701 鸡蛋期货注册仓单：厂库标准仓单日度序列（仓单日报，最新日期与总量）';
-const WARN_TXT = '当前零仓单=无交割压制，空头无需逼仓担忧；2701已临近交割月，若出现每日数十张以上的连续快速注册=现货供给压力预警信号，需盯住';
+/* 评审P1-11：去 JD2701 硬编码——换月后旧合约号只是查询噪声；按品种取仓单日报 */
+const QUERY = 'JD 鸡蛋期货注册仓单：厂库标准仓单日度序列（仓单日报，最新日期与总量）';
+const WARN_TXT = '当前零仓单=无交割压制，空头无需逼仓担忧；若出现每日数十张以上的连续快速注册=现货供给压力预警信号，需盯住；临近交割月合约自然人客户不能持仓进入交割月，注意移仓换月';
 
 /* 内置留痕（同 spot18_oauth_fetch.js） */
 const PATROL_LOG = path.join(WORK, 'spot_patrol_log.jsonl');
@@ -25,7 +26,8 @@ const KIND = process.env.SPOT18_KIND || (process.env.SPOT18_WORK ? 'cloud' : 'ma
 function patrolLog(finish, detail, extra){
   if (process.env.SPOT18_WORK) return;
   try {
-    const line = { ts: new Date().toISOString().replace('T',' ').slice(0,19)+'+08:00', kind: KIND, finish: finish, detail: detail, phase: 'wr' };
+    /* 评审P1-8：时间戳原为 UTC 字符串硬拼 '+08:00'（差 8 小时）→ 先 +8h 再取 ISO 日期时间 */
+    const line = { ts: new Date(Date.now() + 8 * 3600000).toISOString().replace('T',' ').slice(0,19)+'+08:00', kind: KIND, finish: finish, detail: detail, phase: 'wr' };
     if (extra && typeof extra === 'object') Object.assign(line, extra);
     fs.appendFileSync(PATROL_LOG, JSON.stringify(line)+'\n', 'utf8');
   } catch(e) { }
@@ -106,23 +108,32 @@ function fmtD(y) { return y.slice(0, 4) + '-' + y.slice(4, 6) + '-' + y.slice(6,
   const payload = { date, total, note, warn: WARN_TXT, series, updated: new Date().toISOString(), src: 'TDX F9 仓单日报（tdx_futures_deep_info 自动管线 n109）' };
   console.log('PARSE latest=' + date + ' total=' + total + ' rows=' + rows.length + ' | ' + note);
 
-  /* 推送 */
-  const gr = await api('GET', '/repos/' + OWNER + '/' + REPO + '/contents/' + PATH + '?ref=' + BRANCH);
-  if (gr.code === 200) {
-    try {
-      const old = JSON.parse(Buffer.from(JSON.parse(gr.body).content.replace(/\n/g, ''), 'base64').toString('utf8'));
-      if (old.date === date && old.total === total) { console.log('线上已有 ' + date + ' total=' + total + '，无需推送'); console.log('FINAL WR_NO_CHANGE'); patrolLog('WR_NO_CHANGE','线上已最新',{wr:'NO_CHANGE',wr_date:date}); process.exit(0); }
-    } catch (e) { }
-    const sha = JSON.parse(gr.body).sha;
-    const pr = await api('PUT', '/repos/' + OWNER + '/' + REPO + '/contents/' + PATH, { message: 'n109: 仓单日报自动更新 ' + date + ' total=' + total, content: Buffer.from(JSON.stringify(payload, null, 2)).toString('base64'), branch: BRANCH, sha });
-    if (pr.code !== 200 && pr.code !== 201) { console.log('FINAL PUSH_FAILED PUT HTTP ' + pr.code + ' ' + pr.body.slice(0, 200)); patrolLog('WR_PUSH_FAILED','PUT HTTP',{wr:'FAIL'}); process.exit(4); }
-    const cm = JSON.parse(pr.body).commit.sha;
-    console.log('PUSH wrsnap date=' + date + ' total=' + total + ' | commit=' + cm);
-  } else if (gr.code === 404) {
-    const pr = await api('PUT', '/repos/' + OWNER + '/' + REPO + '/contents/' + PATH, { message: 'n109: 仓单日报自动管线首建 ' + date, content: Buffer.from(JSON.stringify(payload, null, 2)).toString('base64'), branch: BRANCH });
-    if (pr.code !== 200 && pr.code !== 201) { console.log('FINAL PUSH_FAILED CREATE HTTP ' + pr.code + ' ' + pr.body.slice(0, 200)); patrolLog('WR_PUSH_FAILED','CREATE HTTP',{wr:'FAIL'}); process.exit(4); }
-    console.log('PUSH wrsnap(首建) date=' + date + ' total=' + total + ' | commit=' + JSON.parse(pr.body).commit.sha);
-  } else { console.log('FINAL PUSH_FAILED GET HTTP ' + gr.code + ' ' + gr.body.slice(0, 200)); patrolLog('WR_PUSH_FAILED','GET HTTP',{wr:'FAIL'}); process.exit(4); }
+  /* 推送（评审P1-9：PUT 409/422=并发提交撞 sha，重取最新 sha 重试，最多4次） */
+  const contentB64 = Buffer.from(JSON.stringify(payload, null, 2)).toString('base64');
+  let pushed = false;
+  for (let attempt = 0; attempt < 4 && !pushed; attempt++) {
+    const gr = await api('GET', '/repos/' + OWNER + '/' + REPO + '/contents/' + PATH + '?ref=' + BRANCH);
+    if (gr.code === 200) {
+      try {
+        const old = JSON.parse(Buffer.from(JSON.parse(gr.body).content.replace(/\n/g, ''), 'base64').toString('utf8'));
+        if (old.date === date && old.total === total) { console.log('线上已有 ' + date + ' total=' + total + '，无需推送'); console.log('FINAL WR_NO_CHANGE'); patrolLog('WR_NO_CHANGE','线上已最新',{wr:'NO_CHANGE',wr_date:date}); process.exit(0); }
+      } catch (e) { }
+      const sha = JSON.parse(gr.body).sha;
+      const pr = await api('PUT', '/repos/' + OWNER + '/' + REPO + '/contents/' + PATH, { message: 'n109: 仓单日报自动更新 ' + date + ' total=' + total, content: contentB64, branch: BRANCH, sha });
+      if (pr.code === 409 || pr.code === 422) { console.log('PUT_CONFLICT HTTP ' + pr.code + ' 第' + (attempt + 1) + '次，重取sha后重试'); await new Promise((r) => setTimeout(r, 1200 + attempt * 800)); continue; }
+      if (pr.code !== 200 && pr.code !== 201) { console.log('FINAL PUSH_FAILED PUT HTTP ' + pr.code + ' ' + pr.body.slice(0, 200)); patrolLog('WR_PUSH_FAILED','PUT HTTP',{wr:'FAIL'}); process.exit(4); }
+      const cm = JSON.parse(pr.body).commit.sha;
+      console.log('PUSH wrsnap date=' + date + ' total=' + total + ' | commit=' + cm);
+      pushed = true;
+    } else if (gr.code === 404) {
+      const pr = await api('PUT', '/repos/' + OWNER + '/' + REPO + '/contents/' + PATH, { message: 'n109: 仓单日报自动管线首建 ' + date, content: contentB64, branch: BRANCH });
+      if (pr.code === 409 || pr.code === 422) { console.log('PUT_CONFLICT(首建) HTTP ' + pr.code + ' 第' + (attempt + 1) + '次，重试'); await new Promise((r) => setTimeout(r, 1200 + attempt * 800)); continue; }
+      if (pr.code !== 200 && pr.code !== 201) { console.log('FINAL PUSH_FAILED CREATE HTTP ' + pr.code + ' ' + pr.body.slice(0, 200)); patrolLog('WR_PUSH_FAILED','CREATE HTTP',{wr:'FAIL'}); process.exit(4); }
+      console.log('PUSH wrsnap(首建) date=' + date + ' total=' + total + ' | commit=' + JSON.parse(pr.body).commit.sha);
+      pushed = true;
+    } else { console.log('FINAL PUSH_FAILED GET HTTP ' + gr.code + ' ' + gr.body.slice(0, 200)); patrolLog('WR_PUSH_FAILED','GET HTTP',{wr:'FAIL'}); process.exit(4); }
+  }
+  if (!pushed) { console.log('FINAL PUSH_FAILED 并发冲突重试4次仍失败'); patrolLog('WR_PUSH_FAILED','409重试耗尽',{wr:'FAIL'}); process.exit(4); }
 
   /* 校验 */
   await new Promise((r) => setTimeout(r, 8000));

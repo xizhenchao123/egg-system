@@ -2,6 +2,9 @@ name: spot18-patrol
 # 鸡蛋期货现货三条链每日巡检 + 自动补推（替换本机 Schedule 7e4bc30f）
 # n127m: 双时段 08:30/09:30（北京）防 GitHub schedule 跳过
 # n130: 巡检自身也被漂移跳过（12-14 两个时段均未触发）——加密为五时段 08:30/08:50/09:10/09:30/09:50（北京），幂等可重复
+# n133(评审P1-10)：①加并发锁；②judge_spot18 改按「期望最近交易日」判定（原只认今天/昨天，周一必然误判 STALE）；
+#                  ③judge_wr 由无条件 OK 的空壳改为真校验（wrsnap.json 合法性 + 日期陈旧≥4天→STALE 并补推）；
+#                  ④恢复令牌加 JSON 校验；⑤judge_cloud 只取 schedule 事件
 on:
   schedule:
     - cron: '30 0 * * *'
@@ -10,6 +13,9 @@ on:
     - cron: '30 1 * * *'
     - cron: '50 1 * * *'
   workflow_dispatch: {}
+concurrency:
+  group: spot18-patrol
+  cancel-in-progress: false
 jobs:
   patrol:
     runs-on: ubuntu-latest
@@ -37,7 +43,9 @@ jobs:
       - name: Restore TDX token
         env:
           TDX_SECRET: ${{ secrets.TDXTOKEN_JSON }}
-        run: printf '%s' "$TDX_SECRET" > .tdx_token.json
+        run: |
+          printf '%s' "$TDX_SECRET" > .tdx_token.json
+          node -e "JSON.parse(require('fs').readFileSync('.tdx_token.json','utf8')); console.log('TOKEN_JSON_VALID')"   # n132: 与每日管线同款校验，secret 缺失/坏格式这里就红，不拖到取数阶段报怪错
 
       - name: Fetch current online data
         run: |
@@ -49,26 +57,46 @@ jobs:
       - name: Judge spot18 freshness
         id: judge_spot18
         run: |
-          TODAY=$(date -u -d '+8 hour' +%Y-%m-%d)
-          YESTERDAY=$(date -u -d '+8 hour -1 day' +%Y-%m-%d)
-          SP=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("spot18_online.json","utf8")).date)')
-          if [ "$SP" = "$TODAY" ] || [ "$SP" = "$YESTERDAY" ]; then echo "result=OK" >> "$GITHUB_OUTPUT"; echo "spot18 OK date=$SP"
-          else echo "result=STALE" >> "$GITHUB_OUTPUT"; echo "spot18 STALE date=$SP today=$TODAY yesterday=$YESTERDAY"
+          # n133(评审P1-10)：按「期望最近交易日」判定替代原「只认今天/昨天」——
+          #   原逻辑周一巡检时线上数据必然是上周五的 → 必判 STALE → 白跑一次重推；节假日同理。
+          #   规则：工作日 17:30（北京）前 / 周末 → 期望日=上一个工作日；工作日 17:30 后 → 期望日=今天。
+          #   法定节假日无交易日历，最坏情况只是多触发一次幂等重推（管线 NO_CHANGE 不会推错数据）。
+          TODAY=$(TZ=Asia/Shanghai date +%Y-%m-%d)
+          DOW=$(TZ=Asia/Shanghai date +%u)          # 1=周一 … 7=周日
+          MIN=$(TZ=Asia/Shanghai date +%H%M)
+          if [ "$DOW" = "1" ]; then EXP=$(TZ=Asia/Shanghai date -d '-3 day' +%Y-%m-%d)
+          elif [ "$DOW" = "7" ]; then EXP=$(TZ=Asia/Shanghai date -d '-2 day' +%Y-%m-%d)
+          else EXP=$(TZ=Asia/Shanghai date -d '-1 day' +%Y-%m-%d); fi
+          if [ "$DOW" != "6" ] && [ "$DOW" != "7" ] && [ "$((10#$MIN))" -ge 1730 ]; then EXP="$TODAY"; fi
+          SP=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("spot18_online.json","utf8")).date||"1900-01-01")')
+          if [[ "$SP" < "$EXP" ]]; then echo "result=STALE" >> "$GITHUB_OUTPUT"; echo "spot18 STALE date=$SP expected>=$EXP today=$TODAY dow=$DOW"
+          else echo "result=OK" >> "$GITHUB_OUTPUT"; echo "spot18 OK date=$SP expected>=$EXP today=$TODAY dow=$DOW"
           fi
 
       - name: Judge wr freshness
         id: judge_wr
         run: |
-          WR=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("wr_online.json","utf8")).date)')
-          echo "result=OK" >> "$GITHUB_OUTPUT"
-          echo "wr date=$WR (TDX源稀疏，WR_NO_CHANGE视为正常)"
+          # n133(评审P1-10)：原为无条件 result=OK 的空壳判定（仓单链断了巡检也永远绿）——
+          #   现在校验 wrsnap.json 合法性并按日期算陈旧：零仓单是合法数据，但 date 必须随交易日推进；
+          #   陈旧阈值 age≥4 天（覆盖周末+短假）→ STALE 触发下方 wr 补推；文件缺失/损坏视为 STALE 尝试自愈。
+          WR=$(node -e '
+          const fs=require("fs");
+          let j=null; try{ j=JSON.parse(fs.readFileSync("wr_online.json","utf8")); }catch(e){}
+          if(!j||!j.date||typeof j.total!=="number"||j.date<"2000-01-01"){ console.log("BAD"); process.exit(0); }
+          const age=Math.floor((Date.now()+8*3600000 - new Date(j.date+"T15:00:00+08:00").getTime())/86400000);
+          console.log((age>=4?"STALE":"OK")+"|"+j.date+"|"+j.total+"|age="+age);
+          ')
+          RES=$(echo "$WR" | cut -d'|' -f1)
+          echo "wr judge=$WR"
+          if [ "$RES" = "OK" ]; then echo "result=OK" >> "$GITHUB_OUTPUT"
+          else echo "result=STALE" >> "$GITHUB_OUTPUT"; fi
 
       - name: Judge cloud workflow
         id: judge_cloud
         env:
           GH_TOKEN: ${{ secrets.GHTOKEN }}
         run: |
-          RUNS=$(curl -s -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$GH_REPO/actions/workflows/spot18.yml/runs?per_page=8")
+          RUNS=$(curl -s -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$GH_REPO/actions/workflows/spot18.yml/runs?event=schedule&per_page=10")
           LATEST=$(echo "$RUNS" | python3 -c "
           import sys,json
           rs=json.load(sys.stdin).get('workflow_runs',[])
@@ -95,6 +123,14 @@ jobs:
         run: |
           curl -fsSL "$PAGES_BASE/spot18.json" -o spot18_data.json || echo '{"date":"1900-01-01","avg":0}' > spot18_data.json
           node spot18_oauth_fetch.js --headless
+
+      # n133(评审P1-10)：仓单链补推——放在 spot18 补推之后，复用 spot18 管线刚刷新过的 TDX 令牌；wr 脚本自带 WR_NO_CHANGE 幂等
+      - name: Repush wr if stale
+        if: steps.judge_wr.outputs.result == 'STALE'
+        env:
+          SPOT18_WORK: ${{ github.workspace }}
+          GITHUB_TOKEN: ${{ secrets.GHTOKEN }}
+        run: node wr_daily_fetch.js
 
       - name: Patrol summary
         if: always()

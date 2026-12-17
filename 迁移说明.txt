@@ -6,8 +6,8 @@
 
 一、包里有什么
   semi.html            系统本体（单文件网页，浏览器打开即用，无需安装任何东西）
-  data/spot18.json     现货18区均价数据（含2022年至今历史序列，系统自动读取）
-  data/wrsnap.json     仓单快照数据（系统自动读取）
+  data/spot18.json     现货18区均价数据（历史归档副本；页面实际读取与 semi.html 同目录的 spot18.json）
+  data/wrsnap.json     仓单快照数据（历史归档副本；页面实际读取与 semi.html 同目录的 wrsnap.json）
   data/jd_backup.json  你的全部个人数据备份（交易日志/策略台账/案例库/信号快照等15类，
                        来自云端备份 Gist，打包时最新版：2026-12-14）
   automation/          每日自动更新的云端工作流与脚本（放在 GitHub 仓库里运行）
